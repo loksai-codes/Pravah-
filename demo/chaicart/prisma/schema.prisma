@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./chaicart.db"
+}
+
+model User {
+  id          String    @id @default(cuid())
+  name        String
+  email       String    @unique
+  phone       String
+  dateOfBirth DateTime
+  panNumber   String?
+  sessionHash String?   @unique
+  addresses   Address[]
+  orders      Order[]
+}
+
+model Address {
+  id         String  @id @default(cuid())
+  userId     String
+  user       User    @relation(fields: [userId], references: [id])
+  line1      String
+  city       String
+  postalCode String
+  orders     Order[]
+}
+
+model Order {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  addressId  String
+  address    Address  @relation(fields: [addressId], references: [id])
+  tea        String
+  quantity   Int
+  totalPaise Int
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+}

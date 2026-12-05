@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+  - worker
+  - action
+  - infra
+
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
