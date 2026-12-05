@@ -3,10 +3,13 @@ import { writeFile } from 'node:fs/promises';
 import { Command, Option } from 'commander';
 import { scanRepo, scannerVersion } from '@pravah/scanner';
 import { checkRepo, renderReport, type ReportFormat } from '@pravah/checks';
+import { fixCheckSchema, fixRepo, type FixCheck } from '@pravah/fixer';
 
 const cli = new Command()
   .name('pravah')
-  .description('Extract privacy facts and run engineering readiness checks.')
+  .description(
+    'Extract privacy facts, check readiness, and prepare local fixes.',
+  )
   .version(scannerVersion);
 
 cli
@@ -40,6 +43,27 @@ cli
       const output = renderReport(await checkRepo(repoPath), options.format);
       if (options.out) await writeFile(options.out, output, 'utf8');
       else process.stdout.write(output);
+    },
+  );
+
+cli
+  .command('fix')
+  .description('Create and verify a local privacy fix branch.')
+  .argument('<repoPath>', 'Root of the committed target Git repository')
+  .addOption(
+    new Option('--check <id>', 'Auto-fixable check')
+      .choices(fixCheckSchema.options)
+      .makeOptionMandatory(),
+  )
+  .option('--log <file>', 'Fix attempts JSONL path')
+  .action(
+    async (
+      repoPath: string,
+      { check, log }: { check: FixCheck; log?: string },
+    ) => {
+      const result = await fixRepo(repoPath, { check, logPath: log });
+      process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+      if (!result.verified) process.exitCode = 1;
     },
   );
 

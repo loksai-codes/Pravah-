@@ -170,8 +170,8 @@ pravah/
 │  ├─ classifier/            # (planned) LLM field labelling
 │  ├─ graph/                 # (planned) source → store → sink flow graph
 │  ├─ checks/                # (planned) PV-01..PV-08 as YAML + evaluators
-│  ├─ fixer/                 # (planned) Codex fix agents
-│  ├─ verifier/              # (planned) re-scan + CI status gate
+│  ├─ fixer/                 # Codex fix agents
+│  ├─ verifier/              # local typecheck, tests and re-scan
 │  └─ db/                    # (planned) Prisma schema and migrations
 ├─ worker/                   # (planned) Fargate container entrypoint
 ├─ action/                   # (planned) PR guardrail GitHub Action
@@ -205,6 +205,8 @@ node packages/cli/dist/index.js check demo/chaicart --format html --out report.h
 ```
 
 See the [CLI README](packages/cli/README.md) for report formats and optional model classification, and the [scanner README](packages/scanner/README.md) for the inventory fields.
+
+Use `pravah fix <repoPath> --check PV-01` to prepare a verified local fix branch for a standalone Git repository. See the [fixer README](packages/fixer/README.md) for configuration, offline verification, and the ChaiCart demonstration.
 
 | Step | Status |
 | --- | --- |

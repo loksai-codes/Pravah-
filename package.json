@@ -17,6 +17,7 @@
     "@types/node": "^20.19.0",
     "eslint": "^9.39.0",
     "prettier": "^3.7.0",
+    "tsx": "^4.23.15",
     "turbo": "^2.6.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",

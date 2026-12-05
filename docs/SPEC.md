@@ -66,6 +66,8 @@
 - **Given** a fix agent, **when** it runs out of its time or token budget, **then** the job fails cleanly and records why.
 - **Given** a finding for PV-05, PV-06 or PV-07, **when** I view it, **then** no *Fix* button is shown and the finding is flagged for human action. PV-08 offers a template only.
 
+The local CLI invokes the agent on an isolated Git worktree for PV-01 through PV-04 and records each attempt as a JSON line. It retains a local branch when target typecheck and tests pass, the re-scan closes the target finding, and no new findings appear.
+
 ### F7. Re-scan verification and before/after score
 
 **As a** CTO, **I want** each fix to be verified, **so that** I only review PRs that actually work.

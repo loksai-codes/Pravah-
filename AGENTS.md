@@ -16,9 +16,9 @@ Source of truth: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md).
 | `packages/classifier` | LLM field labelling with structured outputs |
 | `packages/graph` | source → store → sink flow graph |
 | `packages/checks` | PV-01..PV-08 as YAML + evaluators |
-| `packages/cli` | `pravah scan` and `pravah check` commands |
+| `packages/cli` | `pravah scan`, `pravah check` and `pravah fix` commands |
 | `packages/fixer` | Codex fix agents (`codex exec` / Codex SDK) |
-| `packages/verifier` | Re-scan + CI status gate |
+| `packages/verifier` | Local typecheck, tests and re-scan; CI gate for hosted PRs |
 | `packages/db` | Prisma schema and migrations |
 | `worker/` | Fargate container entrypoint (Dockerfile) |
 | `action/` | Pravah PR guardrail GitHub Action |
