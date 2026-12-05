@@ -1,0 +1,21 @@
+# Evidence by stage
+
+One row per stage. Add entry links to the **Entries** column as they are written, newest last. The plan for each stage is in [docs/ROADMAP.md](../docs/ROADMAP.md).
+
+| # | Stage | Days | Stage doc | Entries |
+| --- | --- | --- | --- | --- |
+| 1 | Understand | 1–3 | [PROBLEM.md](../docs/PROBLEM.md) | |
+| 2 | Specify | 4 | [SPEC.md](../docs/SPEC.md), [CHECKS.md](../docs/CHECKS.md) | |
+| 3 | Plan | 5 | [ARCHITECTURE.md](../docs/ARCHITECTURE.md), [THREATS.md](../docs/THREATS.md), [ADRs](../docs/adr/0001-record-architecture-decisions.md) | |
+| 4 | Build | 6–18 | [ARCHITECTURE.md](../docs/ARCHITECTURE.md) | |
+| 5 | Test | 19–21 | [SPEC.md](../docs/SPEC.md) | |
+| 6 | Review | 22 | [REVIEW.md](../docs/REVIEW.md) | |
+| 7 | Deploy | 23–25 | [COSTS.md](../docs/COSTS.md), [ADR 0002](../docs/adr/0002-aws-serverless-in-ap-south-1.md) | |
+| 8 | Automate | 26–28 | [ROADMAP.md](../docs/ROADMAP.md) | |
+| | Package | | | [Initial Git commit](2026-12-05-initial-commit.md) |
+
+## Discipline checklist
+
+- [ ] At least one entry where effort was **lowered** to save time
+- [ ] At least one entry where effort was **raised** after a failure
+- [ ] Every stage 1–8 has at least one entry
