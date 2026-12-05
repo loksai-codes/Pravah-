@@ -132,6 +132,7 @@ pravah/
 │  ├─ classifier/            # LLM field labelling with structured outputs
 │  ├─ graph/                 # source → store → sink flow graph
 │  ├─ checks/                # PV-01..PV-08 as YAML + evaluators
+│  ├─ cli/                   # local scan and check commands
 │  ├─ fixer/                 # Codex fix agents (codex exec / Codex SDK)
 │  ├─ verifier/              # re-scan + CI status gate
 │  └─ db/                    # Prisma schema and migrations

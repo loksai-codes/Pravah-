@@ -20,20 +20,12 @@ The MVP has three fix agents: **log redaction** (PV-01), **export / erase endpoi
 
 ## Personal-data categories used by checks
 
-The classifier labels fields as: contact, government ID (such as Aadhaar or PAN), financial, location, health, and age/child. Each label carries a confidence score. Low-confidence labels go to a review queue.
+The classifier labels fields as contact, government ID, financial, location, health, age or child data, credentials, or none. Each label carries a confidence and reason. Labels below 0.70 confidence are identified for review.
 
-## Check file layout (planned)
+## Implemented checks
 
-```
-packages/checks/
-├─ pv-01-pii-in-logs/
-│  ├─ check.yaml        # metadata: id, title, duty, severity, autofix
-│  ├─ evaluate.ts       # evaluator over the flow graph
-│  ├─ evaluate.test.ts
-│  └─ fixtures/
-│     ├─ positive/      # should produce a finding
-│     └─ negative/      # should not
-└─ ...
-```
+Each check has its own YAML metadata file at `packages/checks/pv-*/check.yaml` and a TypeScript evaluator in `packages/checks/src/evaluators/`. Checks aggregate related evidence into one finding per check. ChaiCart exercises all eight positive cases and the fixed variant exercises all eight closures.
+
+The CLI reads static evidence from the checkout. Erasure and export observations require an ownership-bound Prisma operation in the relevant handler. The report identifies runtime or deployment questions for human review.
 
 To add or change a check, use the `add-privacy-check` skill in `.agents/skills/add-privacy-check/SKILL.md`.

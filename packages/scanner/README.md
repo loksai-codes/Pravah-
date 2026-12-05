@@ -7,7 +7,7 @@ pnpm --filter @pravah/scanner build
 node packages/scanner/dist/cli.js scan demo/chaicart --out inventory.json
 ```
 
-The package exposes the `pravah` executable. Once it is on your PATH, use `pravah scan <repoPath> --out inventory.json`. Programmatic callers can use `scanRepo(repoPath)` and `inventorySchema` from `@pravah/scanner`.
+The [CLI package](../cli/README.md) exposes `pravah scan <repoPath> --out inventory.json`. Programmatic callers can use `scanRepo(repoPath)` and `inventorySchema` from `@pravah/scanner`.
 
 The inventory contains:
 

@@ -1,0 +1,7 @@
+id: PV-05
+title: 'Third-party processors receive PII'
+description: 'Analytics, email, payment SDK calls carrying personal fields'
+duty: 'Processor accountability'
+severity: high
+autoFixable: false
+remediation: human

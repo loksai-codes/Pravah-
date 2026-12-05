@@ -84,6 +84,7 @@ export async function extractPrisma(
                     name: field.relationName,
                     fromFields: [...(field.relationFromFields ?? [])],
                     toFields: [...(field.relationToFields ?? [])],
+                    onDelete: field.relationOnDelete,
                   },
           })),
         });

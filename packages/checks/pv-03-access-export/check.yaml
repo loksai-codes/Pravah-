@@ -1,0 +1,7 @@
+id: PV-03
+title: 'No data-access export'
+description: "No route returning a user's own data"
+duty: 'Rights of the Data Principal (access)'
+severity: high
+autoFixable: true
+remediation: code

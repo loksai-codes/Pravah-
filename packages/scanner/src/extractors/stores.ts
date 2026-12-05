@@ -1,5 +1,6 @@
-import { Node, type CallExpression } from 'ts-morph';
-import type { ModelFact, StoreFact } from '../schema.js';
+import { Node, SyntaxKind, type CallExpression } from 'ts-morph';
+import type { ModelFact, ReadFact, StoreFact } from '../schema.js';
+import { jsonResponse, ownership, scopes } from './controls.js';
 import {
   access,
   at,
@@ -71,7 +72,7 @@ function objectFields(
 export function extractStores(
   analysis: FileAnalysis,
   models: ModelFact[],
-): StoreFact[] {
+): { writes: StoreFact[]; reads: ReadFact[] } {
   const delegates = new Map(
     models.map((model) => [
       model.name[0].toLowerCase() + model.name.slice(1),
@@ -80,6 +81,31 @@ export function extractStores(
   );
   const modelByName = new Map(models.map((model) => [model.name, model]));
   const facts: StoreFact[] = [];
+  const reads: ReadFact[] = [];
+
+  function includedModels(
+    model: string,
+    options: Map<string, Node>,
+    depth = 0,
+  ): string[] {
+    if (depth >= 8) return [];
+    const relations = new Map([
+      ...objectEntries(options.get('select'), analysis),
+      ...objectEntries(options.get('include'), analysis),
+    ]);
+    return (modelByName.get(model)?.fields ?? []).flatMap((field) => {
+      const option = relations.get(field.name);
+      if (!field.relation || !option) return [];
+      const children = objectEntries(option, analysis);
+      if (
+        children.size === 0 &&
+        unwrap(option).getKind() !== SyntaxKind.TrueKeyword
+      )
+        return [];
+      const related = field.relation.model;
+      return [related, ...includedModels(related, children, depth + 1)];
+    });
+  }
 
   function record(
     call: CallExpression,
@@ -96,6 +122,17 @@ export function extractStores(
       operation,
       fields: unique(data.flatMap((value) => objectFields(value, analysis))),
       filterFields: unique(objectFields(filter, analysis)),
+      scopes: scopes(call),
+      ownership: ownership(model, filter, call, analysis),
+      clearedFields: unique(
+        data.flatMap((value) =>
+          [...objectEntries(value, analysis)]
+            .filter(
+              ([, field]) => unwrap(field).getKind() === SyntaxKind.NullKeyword,
+            )
+            .map(([name]) => name),
+        ),
+      ),
     };
     facts.push(fact);
     if (depth === 12) return;
@@ -139,7 +176,15 @@ export function extractStores(
 
   for (const call of analysis.calls) {
     const method = access(call.getExpression());
-    if (!method || !isOperation(method.name)) continue;
+    if (!method) continue;
+    const read = [
+      'findUnique',
+      'findUniqueOrThrow',
+      'findFirst',
+      'findFirstOrThrow',
+      'findMany',
+    ].includes(method.name);
+    if (!read && !isOperation(method.name)) continue;
     const delegate =
       access(unwrap(method.receiver)) ??
       access(analysis.value(method.receiver));
@@ -148,11 +193,22 @@ export function extractStores(
       delegates.get(delegate.name)?.name ??
       delegate.name[0].toUpperCase() + delegate.name.slice(1);
     const options = objectEntries(call.getArguments()[0], analysis);
+    if (!isOperation(method.name)) {
+      reads.push({
+        ...at(call, `Prisma ${model}.${method.name}`),
+        model,
+        scopes: scopes(call),
+        ownership: ownership(model, options.get('where'), call, analysis),
+        response: jsonResponse(call, analysis),
+        includes: unique(includedModels(model, options)),
+      });
+      continue;
+    }
     const data =
       method.name === 'upsert'
         ? [options.get('create'), options.get('update')]
         : [options.get('data')];
     record(call, model, method.name, data, options.get('where'));
   }
-  return facts;
+  return { writes: facts, reads };
 }

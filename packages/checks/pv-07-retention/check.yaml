@@ -1,0 +1,7 @@
+id: PV-07
+title: 'No log retention setting'
+description: 'Missing retention config for access logs'
+duty: 'Security safeguards (log retention)'
+severity: medium
+autoFixable: false
+remediation: human

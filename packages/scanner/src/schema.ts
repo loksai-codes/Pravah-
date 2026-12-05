@@ -22,6 +22,8 @@ const source = evidenceSchema.extend({
   path: z.string().nullable(),
   handler: z.string().nullable(),
   fields: z.array(z.string()),
+  handlers: z.array(evidenceSchema).optional(),
+  guardianGate: z.array(evidenceSchema).optional(),
 });
 
 const model = evidenceSchema.extend({
@@ -40,6 +42,7 @@ const model = evidenceSchema.extend({
           name: z.string().optional(),
           fromFields: z.array(z.string()),
           toFields: z.array(z.string()),
+          onDelete: z.string().optional(),
         })
         .optional(),
     }),
@@ -52,6 +55,9 @@ const write = evidenceSchema.extend({
   operation: z.enum(['create', 'update', 'upsert', 'delete', 'deleteMany']),
   fields: z.array(z.string()),
   filterFields: z.array(z.string()),
+  scopes: z.array(evidenceSchema).optional(),
+  ownership: evidenceSchema.optional(),
+  clearedFields: z.array(z.string()).optional(),
 });
 
 const sink = evidenceSchema.extend({
@@ -60,6 +66,17 @@ const sink = evidenceSchema.extend({
   service: z.string(),
   method: z.string(),
   references: z.array(z.string()),
+  scopes: z.array(evidenceSchema).optional(),
+  redactedPaths: z.array(z.string()).optional(),
+  unredactedReferences: z.array(z.string()).optional(),
+});
+
+const read = evidenceSchema.extend({
+  model: z.string(),
+  scopes: z.array(evidenceSchema),
+  ownership: evidenceSchema.optional(),
+  response: evidenceSchema.optional(),
+  includes: z.array(z.string()).optional(),
 });
 
 const signal = z.object({
@@ -76,6 +93,7 @@ export const inventorySchema = z.object({
   models: z.array(model),
   routes: z.array(source),
   writes: z.array(write),
+  reads: z.array(read).optional(),
   sinks: z.array(sink),
   deletePaths: z.array(
     z.object({
@@ -94,3 +112,4 @@ export type RouteFact = z.infer<typeof source>;
 export type StoreFact = z.infer<typeof write>;
 export type SinkFact = z.infer<typeof sink>;
 export type ModelFact = z.infer<typeof model>;
+export type ReadFact = z.infer<typeof read>;

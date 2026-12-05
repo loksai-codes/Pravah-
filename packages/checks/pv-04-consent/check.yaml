@@ -1,0 +1,7 @@
+id: PV-04
+title: 'Collection without consent record'
+description: 'Forms/APIs storing personal data with no consent or purpose record'
+duty: 'Notice and consent'
+severity: high
+autoFixable: true
+remediation: code

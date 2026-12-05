@@ -6,8 +6,15 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint src --ignore-pattern \"**/__fixtures__/**\" --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7",
+    "@pravah/graph": "workspace:*",
+    "@pravah/classifier": "workspace:*",
+    "@pravah/scanner": "workspace:*"
   }
 }

@@ -125,6 +125,7 @@ export async function scanRepo(
   );
   const routes: Inventory['routes'] = [];
   const writes: Inventory['writes'] = [];
+  const reads: NonNullable<Inventory['reads']> = [];
   const sinks: Inventory['sinks'] = [];
   const retention: Inventory['diagnostics'] = [];
   const runbook: Inventory['diagnostics'] = [];
@@ -139,7 +140,9 @@ export async function scanRepo(
   const actions = actionPaths(analyses);
   for (const analysis of analyses) {
     routes.push(...extractRoutes(analysis, actions));
-    writes.push(...extractStores(analysis, models));
+    const operations = extractStores(analysis, models);
+    writes.push(...operations.writes);
+    reads.push(...operations.reads);
     sinks.push(...extractSinks(analysis, config));
     retention.push(...retentionInCode(analysis));
   }
@@ -174,6 +177,7 @@ export async function scanRepo(
     models,
     routes,
     writes,
+    reads,
     sinks,
     deletePaths,
     signals: {
@@ -185,3 +189,11 @@ export async function scanRepo(
 }
 
 export { inventorySchema, type Inventory } from './schema.js';
+export type {
+  Evidence,
+  RouteFact,
+  StoreFact,
+  SinkFact,
+  ModelFact,
+  ReadFact,
+} from './schema.js';
