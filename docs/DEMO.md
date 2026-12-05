@@ -6,16 +6,7 @@ The demo runs about three minutes and proves one thing: Pravah finds real person
 
 ## Prepare ChaiCart (`demo/chaicart/`)
 
-ChaiCart is a small Next.js + Prisma tea store with deliberate gaps:
-
-| Planted gap | Expected finding |
-| --- | --- |
-| Checkout logs phone and address to Winston | PV-01 |
-| Sends email to an analytics SDK | PV-05 |
-| Stores date of birth with no guardian-consent flow | PV-06 |
-| Has no account-deletion route | PV-02 |
-
-The script also shows PV-04 (no consent record) and the export/erase fix (PV-02, PV-03). ChaiCart must therefore also lack a consent record and a data-export route. Confirm this when building it (see [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)).
+ChaiCart is a standalone Next.js and SQLite tea store. Use the [local setup instructions](../demo/chaicart/README.md) to seed fictional records and run signup, checkout and order history. The [planted issues](../demo/chaicart/PLANTED_ISSUES.md) map the deliberate gaps to PV-01 through PV-08.
 
 ## Script
 

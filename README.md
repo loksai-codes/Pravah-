@@ -182,18 +182,20 @@ pravah/
 
 ## Quick start
 
-> [!WARNING]
-> Not built yet. These steps describe the intended setup.
-
 ```bash
-# Prerequisites: Node.js 20+, pnpm, Docker, AWS CLI, Semgrep
+# Prerequisites: Node.js 20.19+ and pnpm
 git clone https://github.com/loksai-codes/Pravah-.git
 cd Pravah-
-pnpm install                 # TODO: no workspace yet
-pnpm turbo run build         # TODO
-pnpm turbo run test          # TODO
-pnpm turbo run typecheck     # TODO
+pnpm install --frozen-lockfile
+pnpm build
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm dev
 ```
+
+The dashboard scaffold runs at [http://localhost:3000](http://localhost:3000).
+ChaiCart has its own install, SQLite setup and development server. See the [ChaiCart README](demo/chaicart/README.md).
 
 | Step | Status |
 | --- | --- |

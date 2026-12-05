@@ -30,16 +30,17 @@ Source of truth: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md).
 
 ## Commands
 
-None of these exist yet. Each one is marked TODO until its tooling lands.
+Use Node.js 20.19+ and the pnpm version pinned in the root package manifest.
 
 | Task | Command | Status |
 | --- | --- | --- |
-| Install | `pnpm install` | TODO: no `package.json` yet |
-| Build | `pnpm turbo run build` | TODO |
-| Test (unit) | `pnpm turbo run test` (Vitest) | TODO |
+| Install | `pnpm install --frozen-lockfile` | Available |
+| Build | `pnpm build` | Available |
+| Test (unit) | `pnpm test` (Vitest) | Available |
 | Test (E2E) | `pnpm --filter web exec playwright test` | TODO |
-| Lint | `pnpm turbo run lint` | TODO |
-| Typecheck | `pnpm turbo run typecheck` | TODO |
+| Lint | `pnpm lint` | Available |
+| Typecheck | `pnpm typecheck` | Available |
+| Dev | `pnpm dev` | Dashboard scaffold |
 | Semgrep rule tests | `semgrep --test packages/scanner/rules` | TODO |
 | Infra diff | `pnpm --filter infra exec cdk diff` | TODO |
 
