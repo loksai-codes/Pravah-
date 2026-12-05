@@ -1,0 +1,30 @@
+name: Judging database health
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: pravah-judging
+    steps:
+      - name: Check authenticated database health
+        env:
+          SITE_URL: ${{ vars.PRAVAH_SITE_URL }}
+          HEALTH_SECRET: ${{ secrets.PRAVAH_HEALTH_SECRET }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -z "$SITE_URL" ] && [ -z "$HEALTH_SECRET" ]; then
+            echo 'Judging health check awaits setup.'
+            exit 0
+          fi
+          test -n "$HEALTH_SECRET"
+          case "$SITE_URL" in https://*) ;; *) exit 1 ;; esac
+          code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --retry 2 --retry-max-time 100 --max-time 30 \
+            --header "Authorization: Bearer $HEALTH_SECRET" "${SITE_URL%/}/api/health/db")
+          test "$code" = 204

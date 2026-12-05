@@ -16,7 +16,7 @@ export interface JobRunner {
 }
 
 const execute = promisify(execFile);
-async function git(cwd: string, args: string[], token?: string) {
+export async function git(cwd: string, args: string[], token?: string) {
   const env = {
     ...commandEnvironment(),
     GIT_TERMINAL_PROMPT: '0',
@@ -31,20 +31,23 @@ async function git(cwd: string, args: string[], token?: string) {
       : undefined,
   };
   try {
-    const { stdout } = await execute('git', args, { cwd, env, timeout: 120_000, windowsHide: true });
+    const { stdout } = await execute('git', args, { cwd, env, timeout: 120_000, maxBuffer: 256 * 1024, windowsHide: true });
     return stdout.trim();
   } catch {
     throw new Error('Git operation failed.');
   }
 }
 
-async function withClone<T>(repo: Repo, task: (path: string) => Promise<T>) {
+export async function withClone<T>(
+  repo: Pick<Repo, 'fullName' | 'defaultBranch'>,
+  token: string,
+  task: (path: string) => Promise<T>,
+) {
   if (!/^[\w-]+\/[\w.-]+$/.test(repo.fullName)) throw new Error('Invalid repository.');
   const scratch = await mkdtemp(join(tmpdir(), 'pravah-job-'));
   const clone = join(scratch, 'repo');
   try {
-    const token = await installationToken(repo);
-    await git(scratch, ['clone', '--single-branch', '--branch', repo.defaultBranch, '--',
+    await git(scratch, ['clone', '--depth', '1', '--single-branch', '--branch', repo.defaultBranch, '--',
       'https://github.com/' + repo.fullName + '.git', 'repo'], token);
     return await task(clone);
   } finally {
@@ -52,31 +55,38 @@ async function withClone<T>(repo: Repo, task: (path: string) => Promise<T>) {
   }
 }
 
+export async function scanResultFor(path: string) {
+  const report = await checkRepo(path, { env: {} });
+  const locations = new Set(report.findings.flatMap(({ evidence }) =>
+    evidence.map(({ file, line }) => JSON.stringify([file, line])),
+  ));
+  const kinds = new Map(report.graph.nodes.map(({ id, kind }) => [id, kind]));
+  return {
+    commitSha: sha.parse(await git(path, ['rev-parse', 'HEAD'])),
+    score: report.readiness.score,
+    nodes: report.graph.nodes.map(({ id, kind, label }) => ({ id, kind, label })),
+    fields: report.classifications.map(({ model, name, category, confidence }) => ({ model, field: name, category, confidence })),
+    edges: report.graph.edges.map(({ source, target, field, evidence }) => ({
+      fromNode: source, toNode: target, field, kind: kinds.get(target) ?? 'sink',
+      file: evidence.at(-1)?.file, line: evidence.at(-1)?.line,
+      risky: evidence.some(({ file, line }) => locations.has(JSON.stringify([file, line]))),
+    })),
+    findings: report.findings.map(({ checkId, severity, file, line, explanation, evidence }) => ({
+      checkId, severity, file, line, explanation, evidence: evidence.map(({ file, line }) => ({ file, line })),
+    })),
+  };
+}
+
 export const localRunner: JobRunner = {
   async runScan(repo, scanId) {
     try {
-      await withClone(repo, async (path) => {
-        const report = await checkRepo(path, { env: {} });
-        const locations = new Set(report.findings.flatMap(({ evidence }) =>
-          evidence.map(({ file, line }) => JSON.stringify([file, line])),
-        ));
-        const commitSha = sha.parse(await git(path, ['rev-parse', 'HEAD']));
-        const kinds = new Map(report.graph.nodes.map(({ id, kind }) => [id, kind]));
+      await withClone(repo, await installationToken(repo), async (path) => {
+        const { nodes, fields, edges, findings, ...summary } = await scanResultFor(path);
         await db.scan.update({ where: { id: scanId }, data: {
-          status: 'verified', finishedAt: new Date(), commitSha, score: report.readiness.score,
-          graphNodes: report.graph.nodes.map(({ id, kind, label }) => ({ id, kind, label })),
-          fields: { createMany: { data: report.classifications.map(({ model, name, category, confidence }) =>
-            ({ model, field: name, category, confidence }),
-          ) } },
-          edges: { createMany: { data: report.graph.edges.map(({ source, target, field, evidence }) => ({
-            fromNode: source, toNode: target, field, kind: kinds.get(target) ?? 'sink',
-            file: evidence.at(-1)?.file, line: evidence.at(-1)?.line,
-            risky: evidence.some(({ file, line }) => locations.has(JSON.stringify([file, line]))),
-          })) } },
-          findings: { createMany: { data: report.findings.map((finding) => ({
-            checkId: finding.checkId, severity: finding.severity, file: finding.file, line: finding.line,
-            explanation: finding.explanation, evidence: finding.evidence.map(({ file, line }) => ({ file, line })),
-          })) } },
+          status: 'verified', finishedAt: new Date(), ...summary, graphNodes: nodes,
+          fields: { createMany: { data: fields } },
+          edges: { createMany: { data: edges } },
+          findings: { createMany: { data: findings } },
         } });
       });
     } catch {
@@ -88,7 +98,7 @@ export const localRunner: JobRunner = {
       const target = await db.finding.findUniqueOrThrow({ where: { id: finding.id }, include: { scan: { include: { repo: true } } } });
       const repo = target.scan.repo;
       if (!repo.canFix) throw new Error('Repository write access is required.');
-      await withClone(repo, async (path) => {
+      await withClone(repo, await installationToken(repo), async (path) => {
         const base = sha.parse(target.scan.commitSha);
         if (await git(path, ['rev-parse', 'HEAD']) !== base) throw new Error('Run a fresh scan.');
         await git(path, ['remote', 'remove', 'origin']);

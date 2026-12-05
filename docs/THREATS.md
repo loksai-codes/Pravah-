@@ -10,21 +10,21 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 
 | Asset | Where |
 | --- | --- |
-| GitHub App private key, webhook secret, OpenAI API key | SSM Parameter Store (SecureString, KMS) |
+| GitHub App private key, webhook secret, OpenAI API key | Amplify environment secrets and a separate capped model key in GitHub Actions |
 | GitHub installation tokens | In memory in the worker; short-lived; scoped to one repo |
-| Customer source code | Fargate ephemeral storage during a job only |
-| Evidence snippets, findings, inventory | RDS (KMS-encrypted) |
-| Reports | S3 (KMS-encrypted, public access blocked, 30-day lifecycle) |
-| Pravah user data (githubId, email) | RDS |
-| AWS account | Root with MFA, no access keys; deploy via OIDC |
+| Customer source code | Ephemeral runner storage for the allowlisted public ChaiCart source |
+| Evidence snippets, findings, inventory | Amplify managed PostgreSQL in Mumbai |
+| Reports | Rendered from PostgreSQL for the signed-in owner |
+| Pravah user data (githubId, email) | Amplify managed PostgreSQL in Mumbai |
+| AWS account | Root with MFA; maintainer deploys through AWS CLI credentials |
 
 ## Trust boundaries
 
-1. Browser ↔ Amplify / API Gateway
-2. GitHub ↔ API Gateway (webhooks)
+1. Browser ↔ Amplify Next.js server
+2. GitHub ↔ the Amplify-hosted Next.js webhook
 3. Worker ↔ GitHub (clone, push, PR)
-4. Worker ↔ OpenAI API (the only data leaving AWS apart from GitHub)
-5. GitHub Actions ↔ AWS (OIDC deploy)
+4. GitHub-hosted worker ↔ OpenAI API
+5. GitHub Actions outside India ↔ Amplify job claims and results in Mumbai
 6. Scanned repo content ↔ model prompts (untrusted data entering an LLM)
 
 ## 1. GitHub tokens
@@ -32,7 +32,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | STRIDE | Threat | Mitigation |
 | --- | --- | --- |
 | S | Forged webhook triggers scans or fixes | Verify the HMAC signature on every webhook; reject unsigned requests |
-| I | GitHub App key leaks from config or logs | SSM SecureString + KMS; never in env files or logs; rotate before the demo |
+| I | GitHub App key leaks from config or logs | Amplify environment secrets; never in source, browser bundles or logs |
 | E | Installation token used beyond one repo | Short-lived tokens scoped to one repo. App permissions are `contents: read & write`, `pull_requests: write`, and `checks: write`. |
 | T / E | A compromised token or fix job uses contents write to modify branches | Fix jobs use contents write only for `pravah/fix-*` pushes. A repository ruleset blocks default-branch pushes, and branch protection requires review before a human merges. Contents write can still affect other unprotected branches if a token is misused. [ADR 0003](adr/0003-github-app-permissions.md) |
 
@@ -40,11 +40,11 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 
 | STRIDE | Threat | Mitigation |
 | --- | --- | --- |
-| I | Code persists after a scan | Clone into Fargate ephemeral storage; delete at job end; store only metadata and short snippets, never whole files |
-| I | Code leaves India | All data in ap-south-1; no cross-region replication |
-| I | Snippets in S3 or RDS exposed | KMS encryption; S3 blocks public access; least-privilege IAM |
+| I | Code persists after a scan | Clone only public ChaiCart into the runner’s ephemeral storage and delete the checkout at job end |
+| I | Code leaves India | App and database are in Mumbai. Public demo code is processed on GitHub-hosted runners outside India. A Mumbai Fargate worker for private repositories remains on the roadmap. |
+| I | Private database rows exposed | No browser grants. Server verifies row ownership because the relay role bypasses RLS. |
 | I | Secrets in customer code reach a model | Scrub secrets from snippets before any model call |
-| T | Worker reachable from the internet | Fargate tasks accept no inbound traffic (public subnet, no inbound rules, no NAT Gateway) |
+| T | Claims are forged or replayed | Separate claim and result tokens, short expiry, atomic status transitions, public-repo check, bounded runtime and payloads |
 
 ## 3. Prompt injection
 
@@ -68,12 +68,12 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 
 | STRIDE | Threat | Mitigation |
 | --- | --- | --- |
-| E | Over-broad roles | CDK-defined least-privilege roles; no wildcards without an ADR |
-| S | Long-lived CI keys stolen | GitHub Actions deploy via IAM OIDC; no access keys |
+| E | Over-broad roles | Amplify's scoped runtime role, repository-scoped installation tokens, and a dispatch credential scoped to the Pravah workflow repository |
+| S | Long-lived CI keys stolen | GitHub CI uses no AWS deploy credentials; production release is manual |
 | E | Root account compromise | MFA on root; no root access keys |
-| T | Supply-chain compromise | Dependabot; pinned GitHub Action SHAs; ECR image scanning |
-| D | Cost-exhaustion attack or runaway job | API Gateway rate limits; AWS Budgets (50% / 80%) and Cost Anomaly Detection; SQS dead-letter queue |
-| R | No record of who did what | `AuditLog` table; CloudWatch logs (7-day retention); X-Ray |
+| T | Supply-chain compromise | Pinned action commits, frozen workspace lockfile, and trusted branches for secret-bearing workflows and Amplify previews |
+| D | Cost-exhaustion attack or runaway job | Daily per-user scan quotas, Basic usage checks, authenticated daily health check, and hard spend cap on the demo key |
+| R | No record of who did what | `AuditLog` table; sampled CloudWatch logs and GitHub Actions run status |
 
 ## 6. Pravah's own DPDP duties
 

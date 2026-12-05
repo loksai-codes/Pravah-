@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { db } from '@pravah/db';
+import { getDb } from '@pravah/db';
 import { z } from 'zod';
 import { currentUser, mockAuth, signIn, signOut } from '../../lib/auth';
 
 export default async function Repos() {
   const user = await currentUser();
   if (!user) redirect('/');
+  const db = await getDb();
   const repos = await db.repo.findMany({ where: { userId: user.id }, orderBy: { fullName: 'asc' },
     include: { scans: { orderBy: { createdAt: 'desc' }, take: 1 } } });
   const slug = z.string().regex(/^[a-z0-9-]+$/).safeParse(process.env.GITHUB_APP_SLUG);

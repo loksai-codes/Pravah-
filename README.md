@@ -26,7 +26,7 @@ An AI privacy engineer for Indian startups.
 - [How it works](#how-it-works)
 - [Features](#features)
 - [The eight checks](#the-eight-checks)
-- [Architecture](#architecture)
+- [Built on AWS Amplify](#built-on-aws-amplify)
 - [Tech stack](#tech-stack)
 - [Repository structure](#repository-structure)
 - [Quick start](#quick-start)
@@ -41,7 +41,7 @@ An AI privacy engineer for Indian startups.
 
 ## What is Pravah?
 
-Pravah reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix. Teams at Indian startups often have no privacy engineer and can't see where personal data is collected, stored, shared or leaked in their own code. Pravah gives them a personal-data inventory, a flow map (sources → stores → sinks), a DPDP readiness report, fix PRs with tests, and a CI guardrail that blocks new regressions. The MVP supports TypeScript repos using Next.js or Express with Prisma, and runs on AWS in Mumbai (ap-south-1).
+Pravah reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix. Teams at Indian startups often have no privacy engineer and can't see where personal data is collected, stored, shared or leaked in their own code. Pravah gives them a personal-data inventory, a flow map (sources → stores → sinks), a DPDP readiness report, fix PRs with tests, and a CI guardrail that blocks new regressions. The MVP supports TypeScript repos using Next.js or Express with Prisma, with the dashboard and database hosted on AWS in Mumbai (`ap-south-1`).
 
 ## Why now
 
@@ -100,48 +100,15 @@ flowchart LR
 
 The full catalogue is in [docs/CHECKS.md](docs/CHECKS.md). The legal wording is pending lawyer review.
 
-## Architecture
+## Built on AWS Amplify
 
-```mermaid
-flowchart LR
-  user["Browser"]
-  gh["GitHub"]
-  openai["OpenAI API"]
-
-  subgraph aws["AWS ap-south-1 (Mumbai)"]
-    amplify["Amplify<br/>Next.js dashboard"]
-    apigw["API Gateway"]
-    lambda["Lambda"]
-    sqs["SQS + DLQ"]
-    sfn["Step Functions"]
-    fargate["ECS Fargate worker"]
-    ecr["ECR"]
-    rds[("RDS PostgreSQL")]
-    s3[("S3")]
-    ssm["SSM + KMS"]
-    cw["CloudWatch + X-Ray"]
-  end
-
-  user --> amplify --> apigw --> lambda --> sqs --> sfn --> fargate
-  gh -- webhooks --> apigw
-  ecr -.-> fargate
-  lambda --> rds
-  fargate --> rds
-  fargate --> s3
-  ssm -.-> lambda
-  ssm -.-> fargate
-  fargate -.-> cw
-  fargate -- model calls --> openai
-  fargate -- fix PRs --> gh
-```
-
-Only two things leave AWS: model calls to OpenAI and fix PRs back to GitHub. Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [ADR 0002](docs/adr/0002-aws-serverless-in-ap-south-1.md).
+The competition deployment uses **AWS Amplify Gen 3 Basic** for the Next.js dashboard, GitHub webhook, API routes, HTTPS previews, and managed Postgres in Mumbai (`ap-south-1`). GitHub-hosted Actions run scans and fixes for one allowlisted public ChaiCart repository outside India. A Mumbai Fargate worker for private repositories is on the roadmap. See [deployment instructions](docs/DEPLOY.md) and [architecture](docs/ARCHITECTURE.md).
 
 ## Tech stack
 
 | Area | Choice |
 | --- | --- |
-| Language | TypeScript (Node.js 20+) |
+| Language | TypeScript (Node.js 22.12+ for the dashboard and managed database adapter) |
 | Frontend | Next.js (App Router), Tailwind, shadcn/ui, React Flow |
 | Auth | Auth.js with GitHub OAuth |
 | Code analysis | ts-morph (TypeScript compiler API), Prisma DMMF parser |
@@ -149,7 +116,7 @@ Only two things leave AWS: model calls to OpenAI and fix PRs back to GitHub. Det
 | GitHub | GitHub App via Octokit; GitHub Actions |
 | Data | PostgreSQL (RDS), Prisma ORM, S3 |
 | Testing | Vitest, Playwright, scanner extractor tests, prompt-injection fixtures |
-| Infra | AWS CDK, Docker, ECR, ECS Fargate, Lambda, SQS, Step Functions, Amplify |
+| Hosting and jobs | AWS Amplify Gen 3 Basic, Docker Compose for local Postgres, GitHub Actions for demo jobs |
 | Monitoring | CloudWatch, X-Ray, Sentry (optional) |
 
 ## Repository structure
@@ -173,7 +140,7 @@ pravah/
 │  ├─ fixer/                 # Codex fix agents
 │  ├─ verifier/              # local typecheck, tests and re-scan
 │  └─ db/                    # (planned) Prisma schema and migrations
-├─ worker/                   # (planned) Fargate container entrypoint
+├─ worker/                   # Local and hosted demo job runners
 ├─ action/                   # (planned) PR guardrail GitHub Action
 ├─ infra/                    # (planned) AWS CDK stacks
 ├─ benchmark/                # (planned) labelled OSS repos + scoring
@@ -183,7 +150,7 @@ pravah/
 ## Quick start
 
 ```bash
-# Prerequisites: Node.js 20.19+ and pnpm
+# Prerequisites: Node.js 22.12+ and the pinned pnpm version
 git clone https://github.com/loksai-codes/Pravah-.git
 cd Pravah-
 pnpm install --frozen-lockfile
@@ -211,7 +178,7 @@ Use `pravah fix <repoPath> --check PV-01` to prepare a verified local fix branch
 | Step | Status |
 | --- | --- |
 | Create a GitHub App (`contents: read & write`, `pull_requests: write`, `checks: write`) | TODO |
-| Store secrets in SSM Parameter Store (SecureString) in ap-south-1 | TODO |
+| Store hosted secrets in Amplify and the separate capped worker key in GitHub Actions | See [DEPLOY.md](docs/DEPLOY.md) |
 | `cdk deploy` to staging via the CI OIDC role | TODO |
 | Run a scan against `demo/chaicart` | TODO |
 
@@ -267,10 +234,10 @@ The exact model and effort for every run are recorded in [evidence/](evidence/st
 Pravah handles other companies' source code, so it holds itself to a higher bar than the apps it scans. The full threat model is in [docs/THREATS.md](docs/THREATS.md).
 
 - **GitHub App:** `contents: read & write`, `pull_requests: write`, and `checks: write`. Installation tokens are short-lived and scoped to one repo. Contents write is used only to push `pravah/fix-*` branches. A repository ruleset blocks default-branch pushes, and branch protection requires review before merge. [ADR 0003](docs/adr/0003-github-app-permissions.md)
-- **Ephemeral code:** repos are cloned into Fargate ephemeral storage and deleted at job end. Only metadata and short snippets are stored.
-- **Data stays in India:** ap-south-1 only, with no cross-region replication.
+- **Ephemeral code:** the demo runner deletes its public ChaiCart checkout after the job and returns structured evidence metadata.
+- **Data location:** the app and database are in Mumbai. GitHub-hosted demo processing occurs outside India, and model requests go to OpenAI.
 - **Encryption:** TLS everywhere; RDS and S3 encrypted with KMS; no public S3 access.
-- **Secrets:** SSM Parameter Store SecureString; never in env files or logs.
+- **Secrets:** Amplify environment secrets and a separate spend-capped GitHub Actions model key. Keep both out of source, browser bundles, and logs.
 - **Prompt-injection defence:** repo content is data, never instructions; fixtures in CI; secrets scrubbed before model calls.
 - **Agents never merge:** fix agents push only to `pravah/fix-*` branches; a human merges.
 - **Dogfooding:** Pravah runs on its own repo.

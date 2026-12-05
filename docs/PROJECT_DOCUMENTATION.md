@@ -4,7 +4,7 @@ Dec 5, 2026 · @Loksai Palyam.In
 
 ## Overview
 
-**Pravah is an AI privacy engineer for Indian startups: it reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix.** It runs on AWS in the Mumbai region (ap-south-1).
+**Pravah is an AI privacy engineer for Indian startups: it reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix.** The Amplify app and database run in Mumbai (ap-south-1). GitHub-hosted public demo jobs process ChaiCart outside India.
 
 **Tagline:** See where your users' data flows — and fix it before it leaks.
 
@@ -80,7 +80,7 @@ Each check's legal wording must be confirmed against the Act and Rules text, and
 
 &#91;embedded content: Pravah on AWS · 11 components, region ap-south-1\]
 
-The browser talks to the Amplify dashboard, which calls the API; GitHub webhooks hit the same API. The API queues a job, and an ephemeral Fargate worker (image from ECR) clones the repo, scans, classifies and runs fix agents. It writes results to PostgreSQL and reports to S3. Only two things leave AWS: model calls to OpenAI and fix PRs back to GitHub.
+Milestone 6 uses Amplify Gen 3 Basic for the dashboard, API and PostgreSQL in Mumbai. A GitHub-hosted Actions runner outside India processes the allowlisted public ChaiCart repository. The services below describe the earlier private-workload roadmap, not the competition deployment. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## AWS services and cost plan
 
@@ -107,7 +107,7 @@ A one-month build fits comfortably inside AWS Free Tier credits if you stay serv
 2. Never create a NAT Gateway. Run Fargate tasks in a public subnet with a public IP, and restrict inbound traffic to nothing.
 3. Set CloudWatch log retention to 7 days on every log group.
 4. Put an S3 lifecycle rule on scan artifacts (delete after 30 days).
-5. Use one region, **ap-south-1 (Mumbai)**, so customer data stays in India — also a good DPDP talking point.
+5. Use one region, **ap-south-1 (Mumbai)**, for the AWS-hosted app and database. The public demo executes on GitHub-hosted runners outside India.
 6. Price the full design in the [AWS Pricing Calculator](https://calculator.aws/) before deploying; the cost notes above are directional, not quotes.
 
 **Simpler alternative if time is short:** drop Step Functions and let one Lambda start the Fargate task directly from SQS.
@@ -204,8 +204,8 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | Area | Requirement |
 | --- | --- |
 | GitHub access | GitHub App permissions are `contents: read & write`, `pull_requests: write`, and `checks: write`. Installation tokens are short-lived and scoped to one repo. |
-| Code handling | Clone into the Fargate task's ephemeral storage; delete at job end. Store only metadata and short evidence snippets; never store whole files |
-| Data residency | All data in ap-south-1; no cross-region replication |
+| Code handling | Demo jobs clone public ChaiCart into ephemeral GitHub-hosted storage and delete the checkout at job end |
+| Data residency | App and database in ap-south-1; public demo processing outside India; Mumbai private-repo worker on roadmap |
 | Encryption | TLS everywhere; RDS and S3 encrypted with KMS; S3 bucket blocks public access |
 | Secrets | SSM Parameter Store SecureString; never in env files or logs; rotate the GitHub App key before the demo |
 | AWS access | CDK-defined IAM roles with least privilege; GitHub Actions deploy via OIDC; root account with MFA and no access keys |

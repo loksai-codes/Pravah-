@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 
 const { currentUser, lookup } = vi.hoisted(() => ({ currentUser: vi.fn(), lookup: vi.fn() }));
 vi.mock('../../../lib/auth', () => ({ currentUser }));
-vi.mock('@pravah/db', () => ({ db: { repo: { findFirst: lookup } } }));
+vi.mock('@pravah/db', () => ({ getDb: async () => ({ repo: { findFirst: lookup } }) }));
 import { POST } from './route';
 
 const base = 'https://example.test';

@@ -1,5 +1,7 @@
 # ADR 0002: AWS serverless architecture in ap-south-1
 
+For the Milestone 6 competition deployment, see [ADR 0005](0005-amplify-gen3-hosting-and-data.md) and [ADR 0006](0006-demo-runner-and-residency.md). The architecture below remains a private-workload roadmap.
+
 - **Status:** Accepted
 - **Date:** 2026-12-05
 - **Deciders:** Project maintainer
@@ -14,7 +16,7 @@ Where and how should Pravah run?
 
 - Low or zero cost when idle
 - Jobs longer than the 15-minute Lambda limit
-- Customer data stays in India
+- Keep private-repository processing in the Mumbai region in the future private-workload design
 - Everything defined in code and deployable from CI without long-lived keys
 - Least privilege and a small attack surface
 

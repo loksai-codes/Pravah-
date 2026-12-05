@@ -1,5 +1,7 @@
 # GitHub App setup
 
+For the hosted public ChaiCart demo, follow [DEPLOY.md](DEPLOY.md) for Amplify secret names, the worker workflow and the actual callback, setup and webhook URLs. The steps below describe local development.
+
 Pravah uses one GitHub App for Auth.js sign-in and repository access. Use the GitHub App's client ID and secret for OAuth. [GitHub App registration](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
 
 ## Register the app

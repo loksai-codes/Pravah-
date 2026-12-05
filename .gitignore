@@ -12,6 +12,10 @@ out/
 # Next.js
 .next/
 .next-playwright/
+.amplify/
+.open-next/
+.secrets/
+amplify.local.json
 next-env.d.ts
 
 # AWS CDK

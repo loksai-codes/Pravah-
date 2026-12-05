@@ -17,6 +17,7 @@
     "@pravah/checks": "workspace:*",
     "@pravah/db": "workspace:*",
     "@pravah/fixer": "workspace:*",
-    "@pravah/verifier": "workspace:*"
+    "@pravah/verifier": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

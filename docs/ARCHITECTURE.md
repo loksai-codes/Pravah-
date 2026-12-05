@@ -4,127 +4,26 @@
 
 ## Summary
 
-The browser talks to the Amplify dashboard, which calls the API. GitHub webhooks hit the same API. The API queues a job, and an ephemeral Fargate worker (image from ECR) clones the repo, scans, classifies and runs fix agents. It writes results to PostgreSQL and reports to S3. Only two things leave AWS: model calls to OpenAI and fix PRs back to GitHub.
-
-Everything runs in **ap-south-1 (Mumbai)**.
-
-## Components
-
-| Component | Code | AWS service | Responsibility |
-| --- | --- | --- | --- |
-| Dashboard | `apps/web` | Amplify Hosting | Next.js (App Router) UI: inventory, flow map (React Flow), report, fixes |
-| API | `apps/api` | API Gateway (HTTP API) + Lambda | REST API, GitHub webhooks (HMAC verified), enqueues jobs |
-| Queue | — | SQS + dead-letter queue | Scan and fix jobs |
-| Orchestrator | — | Step Functions (Standard) | scan → classify → check → fix → verify, with retries |
-| Worker | `worker/` | ECS Fargate (RunTask) + ECR | Clones the repo, runs scanner, classifier, checks, `codex exec` fix agents, verifier |
-| Scanner | `packages/scanner` | (in worker) | ts-morph extractors, Prisma schema parser |
-| Classifier | `packages/classifier` | (in worker) → OpenAI API | Deterministic name/type labels with an optional structured-output ambiguity pass |
-| Graph | `packages/graph` | (in worker) | Builds source → store → sink edges |
-| Checks | `packages/checks` | (in worker) | PV-01..PV-08 YAML + evaluators |
-| Fixer | `packages/fixer` | (in worker) → OpenAI (Codex) | Fix agents on `pravah/fix-*` branches |
-| Verifier | `packages/verifier` | (in worker) | Re-scan + GitHub check status |
-| DB | `packages/db` | RDS PostgreSQL (db.t4g.micro, single-AZ) | Prisma schema and migrations |
-| Files | — | S3 | Reports (PDF/JSON), scan artifacts; 30-day lifecycle |
-| Secrets | — | SSM Parameter Store (SecureString) + KMS | GitHub App key, OpenAI API key, webhook secret |
-| Observability | — | CloudWatch (7-day retention), X-Ray | Logs, metrics, alarms |
-| Guardrail | `action/` | GitHub Actions | Privacy diff on every PR |
-| IaC | `infra/` | AWS CDK (TypeScript) | All resources; deployed via GitHub OIDC |
-| Cost control | `infra/` | AWS Budgets + Cost Anomaly Detection | Alerts at 50% / 80% |
-
-**Simpler alternative if time is short:** drop Step Functions and let one Lambda start the Fargate task directly from SQS. Record that choice in an ADR if you take it.
-
-The scanner resolves TypeScript source with ts-morph and parses Prisma schemas with DMMF. It validates the inventory with Zod and records repository-relative file and line evidence. The Node.js CLI can also run the scanner, classifier, graph and checks locally and render JSON, Markdown or printable HTML. See [ADR 0004](adr/0004-ts-morph-for-extraction.md) and [scanner usage](../packages/scanner/README.md).
-
-For local fixes, the fixer pins the target commit, invokes Codex in a temporary workspace and passes the candidate to the deterministic verifier. The verifier runs target scripts in an offline sandbox and checks a clean copy of the candidate's committed tree. The fixer writes JSONL attempt records for the evidence pack.
-
-## AWS architecture
+Amplify Gen 3 Basic hosts Next.js, API routes, the GitHub webhook, and managed PostgreSQL in Mumbai (`ap-south-1`). GitHub-hosted Actions run public ChaiCart demo jobs outside India. Model requests for fixes go to OpenAI with a separate capped key. A Mumbai Fargate worker for private repositories remains roadmap work. [Hosting and data ADR](adr/0005-amplify-gen3-hosting-and-data.md) · [Demo runner ADR](adr/0006-demo-runner-and-residency.md)
 
 ```mermaid
 flowchart LR
-  user["Browser"]
-  gh["GitHub<br/>(App, webhooks, PRs)"]
-  openai["OpenAI API<br/>(classifier, Codex)"]
-
-  subgraph aws["AWS ap-south-1 (Mumbai)"]
-    amplify["Amplify Hosting<br/>Next.js dashboard"]
-    apigw["API Gateway<br/>HTTP API"]
-    lambda["Lambda<br/>API + webhooks"]
-    sqs["SQS<br/>jobs + DLQ"]
-    sfn["Step Functions<br/>workflow"]
-    fargate["ECS Fargate<br/>ephemeral worker"]
-    ecr["ECR<br/>worker image"]
-    rds[("RDS PostgreSQL")]
-    s3[("S3<br/>reports, artifacts")]
-    ssm["SSM Parameter Store<br/>+ KMS"]
-    cw["CloudWatch + X-Ray"]
+  browser[Browser] --> web
+  github[GitHub] -->|Signed webhook| web
+  subgraph mumbai["Amplify Gen 3 Basic · Mumbai"]
+    web["Next.js · Auth.js · API"]
+    db[Managed Postgres]
+    web --> db
   end
-
-  user --> amplify
-  amplify --> apigw
-  gh -- webhooks --> apigw
-  apigw --> lambda
-  lambda --> sqs
-  sqs --> sfn
-  sfn --> fargate
-  ecr -. image .-> fargate
-  lambda --> rds
-  fargate --> rds
-  fargate --> s3
-  ssm -. secrets .-> lambda
-  ssm -. secrets .-> fargate
-  lambda -. logs .-> cw
-  fargate -. logs .-> cw
-  fargate -- model calls --> openai
-  fargate -- clone, fix PRs --> gh
+  web -->|Dispatch by job ID| worker["GitHub Actions · outside India"]
+  worker -->|Authenticated claim and result| web
+  worker -->|Clone, branch, PR and check| github
+  worker -->|Bounded fix requests| model[OpenAI]
 ```
 
-> The original diagram in the project doc is embedded content that this file does not reproduce exactly. This version is rebuilt from the services table. See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
+Auth.js resolves the user's GitHub App installations. Hosted requests accept only the allowlisted public repository, enforce three scans per user per UTC day, and record job and audit metadata in one transaction before dispatch. A time-limited claim grants a single runner a repository-scoped token. Scans persist structured metadata and report downloads are rendered on demand. Fixes reuse the existing offline verifier before publication. The worker removes its temporary checkout at job end.
 
-## GitHub App access
-
-The app uses `contents: read & write`, `pull_requests: write`, and `checks: write`. Short-lived installation tokens are scoped to one repository. Contents write is used only to push `pravah/fix-*` branches. A repository ruleset blocks default-branch pushes, and branch protection requires review before merge. [ADR 0003](adr/0003-github-app-permissions.md)
-
-Milestone 5 runs Next.js and a separate local worker against PostgreSQL. The web process records jobs and audit rows in one transaction. The worker claims queued rows and executes the scan or fix using the same job interface that Milestone 6 will implement on AWS. See [GitHub App setup](GITHUB_APP_SETUP.md).
-
-## Request flow (dashboard)
-
-1. The browser loads the dashboard from Amplify. Auth.js handles the GitHub OAuth session.
-2. The dashboard calls API Gateway, which routes to Lambda. Lambda validates input with Zod and reads or writes RDS via Prisma.
-3. Rate limits apply at API Gateway. CSRF protection is applied to state-changing requests.
-
-## Job flow (scan → fix → verify)
-
-```mermaid
-sequenceDiagram
-  participant U as User
-  participant API as API (Lambda)
-  participant Q as SQS
-  participant SF as Step Functions
-  participant W as Fargate worker
-  participant AI as OpenAI
-  participant GH as GitHub
-  participant DB as RDS
-
-  U->>API: Start scan
-  API->>DB: Scan(status=queued)
-  API->>Q: enqueue scan job
-  Q->>SF: start execution
-  SF->>W: RunTask (scan)
-  W->>GH: clone with short-lived installation token
-  W->>W: extract (ts-morph, Prisma DMMF)
-  W->>AI: classify scrubbed snippets
-  W->>W: build flow graph, run PV-01..PV-08
-  W->>DB: DataField, FlowEdge, Finding
-  W->>W: delete clone
-  U->>API: Fix finding
-  API->>Q: enqueue fix job
-  SF->>W: RunTask (fix)
-  W->>AI: codex exec (sandboxed)
-  W->>GH: push pravah/fix-* and open PR
-  GH-->>W: CI status
-  W->>W: verifier re-scans the branch
-  W->>DB: FixAttempt(verified)
-```
+The managed database connection is server-only and uses renewable relay credentials through Prisma's PostgreSQL adapter. Browser roles have no application-table grants. The relay's admin role bypasses RLS, so the server checks row ownership before reads and mutations. Amplify applies the SQL migration during deployment. Docker Compose and Prisma Migrate provide the local equivalent.
 
 ## Guardrail flow
 

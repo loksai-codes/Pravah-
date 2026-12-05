@@ -1,14 +1,17 @@
 import NextAuth from 'next-auth';
 import GitHub from 'next-auth/providers/github';
 import Credentials from 'next-auth/providers/credentials';
-import { db } from '@pravah/db';
+import { getDb } from '@pravah/db';
 import { githubId, installationRepositories } from '@pravah/api';
 import { z } from 'zod';
+import { allowedRepo, hostedJobs } from './demo';
 
 export const mockAuth = process.env.NODE_ENV === 'development' &&
   Boolean(process.env.PRAVAH_E2E_PASSWORD);
 
 const github = GitHub({
+  clientId: process.env.GITHUB_CLIENT_ID ?? process.env.AUTH_GITHUB_ID,
+  clientSecret: process.env.GITHUB_CLIENT_SECRET ?? process.env.AUTH_GITHUB_SECRET,
   authorization: { params: { scope: '' } },
   userinfo: {
     url: 'https://api.github.com/user',
@@ -38,10 +41,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async jwt({ token, account, user }) {
       if (!account) return token;
+      const db = await getDb();
       const id = githubId.parse(account.provider === 'github' ? account.providerAccountId : user.id);
       const existing = await db.user.upsert({ where: { githubId: id }, update: {}, create: { githubId: id } });
       if (account.provider === 'github' && account.access_token) {
-        const repositories = await installationRepositories(account.access_token);
+        const repositories = (await installationRepositories(account.access_token))
+          .filter((repo) => !hostedJobs || allowedRepo({ fullName: repo.full_name, githubRepoId: repo.id }));
         await db.$transaction(repositories.map((repo) => db.repo.upsert({
           where: { userId_githubRepoId: { userId: existing.id, githubRepoId: repo.id } },
           create: { userId: existing.id, githubRepoId: repo.id, installationId: repo.installationId,
@@ -61,5 +66,5 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
 export async function currentUser() {
   const id = (await auth())?.user?.id;
-  return id ? db.user.findUnique({ where: { id } }) : null;
+  return id ? (await getDb()).user.findUnique({ where: { id } }) : null;
 }

@@ -6,6 +6,7 @@ import { ownedScan } from '../../../lib/scans';
 import { recordId } from '../../../lib/security';
 import { FlowMap } from './map';
 import { RefreshStatus } from './refresh';
+import { displayStatus } from '../../../lib/demo';
 
 const graph = z.array(z.object({ id: z.string(), label: z.string(), kind: z.enum(['source', 'store', 'sink']) }));
 
@@ -17,14 +18,15 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   const scan = await ownedScan(id.data, user.id);
   if (!scan) notFound();
   const active = (status?: string) => status === 'queued' || status === 'running';
+  const status = displayStatus(scan);
   const nodes = graph.safeParse(scan.graphNodes);
   return <main className="shell">
     <Link className="link" href="/repos">Repositories</Link>
     <h1 className="heading mt-6">{scan.repo.fullName}</h1>
-    <p className="mt-2 text-slate-600">Scan status <strong>{scan.status}</strong></p>
-    {(active(scan.status) || scan.findings.some(({ fixes }) => active(fixes[0]?.status))) && <RefreshStatus />}
-    {scan.status === 'failed' && <p className="mt-5">The scan failed. Run a fresh scan from the repository page.</p>}
-    {scan.status === 'verified' && <>
+    <p className="mt-2 text-slate-600">Scan status <strong>{status}</strong></p>
+    {(active(status) || scan.findings.some(({ fixes }) => fixes[0] && active(displayStatus(fixes[0])))) && <RefreshStatus />}
+    {status === 'failed' && <p className="mt-5">The scan failed. Run a fresh scan from the repository page.</p>}
+    {status === 'verified' && <>
       <div className="panel my-6 flex flex-wrap items-center justify-between gap-4">
         <div><h2 className="font-semibold">Readiness score</h2>
           <p className="text-3xl font-semibold text-teal-800">{scan.score === null ? 'Unavailable' : Math.round(scan.score * 100) + '%'}</p>
@@ -41,15 +43,16 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
           <thead><tr><th>Finding</th><th>Severity</th><th>Evidence</th><th>Fix status</th></tr></thead>
           <tbody>{scan.findings.map((finding) => {
             const fix = finding.fixes[0];
+            const fixStatus = fix && displayStatus(fix);
             const href = 'https://github.com/' + scan.repo.fullName + '/blob/' + scan.commitSha + '/' +
               finding.file.split('/').map(encodeURIComponent).join('/') + '#L' + finding.line;
             return <tr className="border-t border-slate-200" key={finding.id}>
               <td className="max-w-md py-4 pr-5"><strong>{finding.checkId}</strong><p>{finding.explanation}</p></td>
               <td className="pr-5">{finding.severity}</td>
               <td className="pr-5"><a className="link" href={href}>{finding.file}:{finding.line}</a></td>
-              <td>{fix && <p>Fix {fix.status} {fix.prUrl && <a className="link" href={fix.prUrl}>View PR</a>}</p>}
+              <td>{fix && <p>Fix {fixStatus} {fix.prUrl && <a className="link" href={fix.prUrl}>View PR</a>}</p>}
                 {scan.repo.canFix && ['PV-01', 'PV-02', 'PV-03', 'PV-04'].includes(finding.checkId) &&
-                  (!fix || fix.status === 'failed') && <form action="/api/actions" method="post">
+                  (!fix || fixStatus === 'failed') && <form action="/api/actions" method="post">
                     <input type="hidden" name="action" value="fix" /><input type="hidden" name="id" value={finding.id} />
                     <button className="button">Fix</button>
                   </form>}</td>

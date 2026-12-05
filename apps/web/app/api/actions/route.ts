@@ -1,7 +1,8 @@
-import { db } from '@pravah/db';
+import { getDb } from '@pravah/db';
 import { z } from 'zod';
 import { currentUser } from '../../../lib/auth';
 import { allowRequest, origin, recordId } from '../../../lib/security';
+import { allowedRepo, dispatchJob, displayStatus, hostedJobs } from '../../../lib/demo';
 
 const form = z.discriminatedUnion('action', [
   z.object({ action: z.literal('scan'), id: recordId }),
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
   const input = form.safeParse(Object.fromEntries(new URLSearchParams(body + decoder.decode())));
   if (!input.success) return new Response(null, { status: 400 });
   const data = input.data;
+  const db = await getDb();
   const redirect = (path: string) => Response.redirect(new URL(path, origin()), 303);
   if (data.action === 'delete-account') {
     await db.user.deleteMany({ where: { id: user.id } });
@@ -42,27 +44,43 @@ export async function POST(request: Request) {
   }
   if (data.action === 'scan') {
     const repo = await db.repo.findFirst({ where: { id: data.id, userId: user.id } });
-    if (!repo) return new Response(null, { status: 404 });
+    if (!repo || (hostedJobs && !allowedRepo(repo))) return new Response(null, { status: 404 });
     const id = await db.$transaction(async (tx) => {
+      if (hostedJobs) {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+        const day = new Date();
+        day.setUTCHours(0, 0, 0, 0);
+        if (await tx.auditLog.count({ where: { actor: user.id, action: 'scan.queued', at: { gte: day } } }) >= 3) return null;
+      }
       const scan = await tx.scan.create({ data: { repoId: repo.id } });
       await tx.auditLog.create({ data: { actor: user.id, action: 'scan.queued', target: scan.id } });
       return scan.id;
     });
+    if (!id) return new Response('Daily scan limit reached (3 per UTC day).', { status: 429 });
+    if (hostedJobs) {
+      try { await dispatchJob('scan', id); }
+      catch { await db.scan.updateMany({ where: { id, status: 'queued' }, data: { status: 'failed', finishedAt: new Date() } }); }
+    }
     return redirect('/scans/' + id);
   }
   const finding = await db.finding.findFirst({ where: {
     id: data.id, scan: { status: 'verified', repo: { userId: user.id, canFix: true } },
     checkId: { in: ['PV-01', 'PV-02', 'PV-03', 'PV-04'] }, status: 'open',
-  } });
-  if (!finding) return new Response(null, { status: 404 });
-  await db.$transaction(async (tx) => {
+  }, include: { scan: { include: { repo: true } } } });
+  if (!finding || (hostedJobs && !allowedRepo(finding.scan.repo))) return new Response(null, { status: 404 });
+  const fixId = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Finding" WHERE id = ${finding.id} FOR UPDATE`;
-    const existing = await tx.fixAttempt.findFirst({ where: {
+    const existing = await tx.fixAttempt.findMany({ where: {
       findingId: finding.id, status: { in: ['queued', 'running', 'verified'] },
     } });
-    if (existing) return;
+    if (existing.some((attempt) => displayStatus(attempt) !== 'failed')) return;
     const fix = await tx.fixAttempt.create({ data: { findingId: finding.id } });
     await tx.auditLog.create({ data: { actor: user.id, action: 'fix.queued', target: fix.id } });
+    return fix.id;
   });
+  if (hostedJobs && fixId) {
+    try { await dispatchJob('fix', fixId); }
+    catch { await db.fixAttempt.updateMany({ where: { id: fixId, status: 'queued' }, data: { status: 'failed', finishedAt: new Date() } }); }
+  }
   return redirect('/scans/' + finding.scanId);
 }

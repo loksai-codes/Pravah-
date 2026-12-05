@@ -1,0 +1,65 @@
+name: ChaiCart demo worker
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        required: true
+        type: choice
+        options: [scan, fix]
+      id:
+        required: true
+        type: string
+      environment:
+        required: true
+        type: choice
+        options: [preview, production]
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ inputs.environment == 'production' && 'pravah-demo-production' || 'pravah-demo-preview' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: demo-${{ inputs.kind }}-${{ inputs.id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter '@pravah/worker...' build
+      - if: inputs.kind == 'fix'
+        run: |
+          npm install --global @openai/codex@0.173.0-alpha.4.1
+          probe() {
+            codex sandbox linux -P :workspace -C "$RUNNER_TEMP" +              -c sandbox_workspace_write.network_access=false -- /bin/true
+          }
+          if ! probe; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap apparmor-profiles apparmor-utils
+            profile=/etc/apparmor.d/bwrap-userns-restrict
+            if [ ! -f "$profile" ]; then
+              sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "$profile"
+            fi
+            sudo apparmor_parser -r "$profile"
+            probe
+          fi
+          pnpm --dir demo/chaicart fetch --frozen-lockfile
+      - run: node worker/dist/hosted.js
+        env:
+          PRAVAH_JOB_KIND: ${{ inputs.kind }}
+          PRAVAH_JOB_ID: ${{ inputs.id }}
+          PRAVAH_SITE_URL: ${{ vars.PRAVAH_SITE_URL }}
+          PRAVAH_DEMO_REPO: ${{ vars.PRAVAH_DEMO_REPO }}
+          PRAVAH_WORKER_SECRET: ${{ secrets.PRAVAH_WORKER_SECRET }}
+          PRAVAH_FIX_MODEL: ${{ vars.PRAVAH_FIX_MODEL }}
+          CODEX_API_KEY: ${{ inputs.kind == 'fix' && secrets.PRAVAH_DEMO_OPENAI_API_KEY || '' }}
