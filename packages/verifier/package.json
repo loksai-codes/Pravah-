@@ -9,5 +9,9 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "@pravah/checks": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

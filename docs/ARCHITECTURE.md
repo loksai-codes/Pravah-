@@ -35,6 +35,8 @@ Everything runs in **ap-south-1 (Mumbai)**.
 
 The scanner resolves TypeScript source with ts-morph and parses Prisma schemas with DMMF. It validates the inventory with Zod and records repository-relative file and line evidence. The Node.js CLI can also run the scanner, classifier, graph and checks locally and render JSON, Markdown or printable HTML. See [ADR 0004](adr/0004-ts-morph-for-extraction.md) and [scanner usage](../packages/scanner/README.md).
 
+For local fixes, the fixer pins the target commit, invokes Codex in a temporary workspace and passes the candidate to the deterministic verifier. The verifier runs target scripts in an offline sandbox and checks a clean copy of the candidate's committed tree. The fixer writes JSONL attempt records for the evidence pack.
+
 ## AWS architecture
 
 ```mermaid
