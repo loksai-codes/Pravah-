@@ -1,0 +1,282 @@
+<div align="center">
+
+# Pravah
+
+### प्रवाह · "flow"
+
+**See where your users' data flows — and fix it before it leaks.**
+
+An AI privacy engineer for Indian startups.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![AWS ap-south-1](https://img.shields.io/badge/AWS-ap--south--1%20(Mumbai)-FF9900?logo=amazonwebservices&logoColor=white)
+![Built with Codex](https://img.shields.io/badge/built%20with-Codex-412991?logo=openai&logoColor=white)
+![Status: in development](https://img.shields.io/badge/status-in%20development-yellow)
+
+</div>
+
+> [!NOTE]
+> Pravah is in early development. This repo currently contains documentation only, and no application code yet.
+
+## Contents
+
+- [What is Pravah?](#what-is-pravah)
+- [Why now](#why-now)
+- [How it works](#how-it-works)
+- [Features](#features)
+- [The eight checks](#the-eight-checks)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Repository structure](#repository-structure)
+- [Quick start](#quick-start)
+- [Built with Codex: the lifecycle](#built-with-codex-the-lifecycle)
+- [Model and reasoning-effort discipline](#model-and-reasoning-effort-discipline)
+- [Roadmap](#roadmap)
+- [Security and privacy](#security-and-privacy)
+- [Not legal advice](#not-legal-advice)
+- [Contributing](#contributing)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
+
+## What is Pravah?
+
+Pravah reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix. Teams at Indian startups often have no privacy engineer and can't see where personal data is collected, stored, shared or leaked in their own code. Pravah gives them a personal-data inventory, a flow map (sources → stores → sinks), a DPDP readiness report, fix PRs with tests, and a CI guardrail that blocks new regressions. The MVP supports TypeScript repos using Next.js or Express with Prisma, and runs on AWS in Mumbai (ap-south-1).
+
+## Why now
+
+India's DPDP Rules were notified in **November 2025** with an **18-month phased timeline**. Penalties reach ₹250 crore for failed security safeguards ([PIB backgrounder](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf)).
+
+## How it works
+
+```mermaid
+flowchart LR
+  A["Connect<br/>GitHub App"] --> B["Scan<br/>tree-sitter + Semgrep"]
+  B --> C["Classify<br/>small model, low effort"]
+  C --> D["Map<br/>source → store → sink"]
+  D --> E["Check<br/>PV-01..PV-08"]
+  E --> F["Fix<br/>Codex agent → PR"]
+  F --> G["Verify<br/>re-scan + CI"]
+  G --> H["Guard<br/>PR GitHub Action"]
+  H -. every new PR .-> B
+```
+
+1. **Connect:** sign in with GitHub and install the Pravah GitHub App on one repo.
+2. **Scan:** an ephemeral job clones the repo and extracts Prisma fields, routes, form handlers, logger calls, SDK calls and outbound HTTP.
+3. **Classify:** a small, fast model labels each field (contact, government ID, financial, location, health, age/child) with a confidence score. Low-confidence labels go to a review queue.
+4. **Map:** Pravah builds a flow graph from **sources** (forms, APIs) to **stores** (tables) to **sinks** (logs, analytics, payment and email processors, exports).
+5. **Check:** a rule engine runs eight DPDP-related checks. Each finding cites the related duty, plus the file and line.
+6. **Fix:** for code-fixable findings, a Codex agent writes the fix and its tests on a `pravah/fix-*` branch and opens a PR.
+7. **Verify:** Pravah re-scans the branch and waits for CI. A fix PR is kept only if the finding closes and the tests pass.
+8. **Guard:** a GitHub Action posts a "privacy diff" on every PR and fails when new personal data reaches an unprotected sink.
+
+**What Pravah will never do:** declare a company "compliant", give legal opinions, or merge code without a human.
+
+## Features
+
+| | Feature |
+| --- | --- |
+| ▸ | GitHub sign-in and GitHub App install |
+| ▸ | Repo scan with progress and history |
+| ▸ | Personal-data inventory with file/line evidence and confidence |
+| ▸ | Flow map view (source → store → sink) |
+| ▸ | DPDP readiness report (web page + PDF export) |
+| ▸ | One-click fix PRs for code-fixable findings |
+| ▸ | Re-scan verification and a before/after score |
+| ▸ | PR guardrail GitHub Action |
+
+## The eight checks
+
+| ID | Check | Related DPDP duty | Auto-fix in MVP |
+| --- | --- | --- | --- |
+| PV-01 | PII in plaintext logs | Reasonable security safeguards | ✓ redaction middleware |
+| PV-02 | No erasure path | Rights of the Data Principal (erasure) | ✓ erase endpoint |
+| PV-03 | No data-access export | Rights of the Data Principal (access) | ✓ export endpoint |
+| PV-04 | Collection without consent record | Notice and consent | ✓ consent table + middleware |
+| PV-05 | Third-party processors receive PII | Processor accountability | ✗ listed in report |
+| PV-06 | Child data without parental consent | Verifiable parental consent | ✗ flagged |
+| PV-07 | No log retention setting | Security safeguards (log retention) | ✗ flagged |
+| PV-08 | No breach runbook | Breach intimation | ◐ template only |
+
+The full catalogue is in [docs/CHECKS.md](docs/CHECKS.md). The legal wording is pending lawyer review.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  user["Browser"]
+  gh["GitHub"]
+  openai["OpenAI API"]
+
+  subgraph aws["AWS ap-south-1 (Mumbai)"]
+    amplify["Amplify<br/>Next.js dashboard"]
+    apigw["API Gateway"]
+    lambda["Lambda"]
+    sqs["SQS + DLQ"]
+    sfn["Step Functions"]
+    fargate["ECS Fargate worker"]
+    ecr["ECR"]
+    rds[("RDS PostgreSQL")]
+    s3[("S3")]
+    ssm["SSM + KMS"]
+    cw["CloudWatch + X-Ray"]
+  end
+
+  user --> amplify --> apigw --> lambda --> sqs --> sfn --> fargate
+  gh -- webhooks --> apigw
+  ecr -.-> fargate
+  lambda --> rds
+  fargate --> rds
+  fargate --> s3
+  ssm -.-> lambda
+  ssm -.-> fargate
+  fargate -.-> cw
+  fargate -- model calls --> openai
+  fargate -- fix PRs --> gh
+```
+
+Only two things leave AWS: model calls to OpenAI and fix PRs back to GitHub. Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [ADR 0002](docs/adr/0002-aws-serverless-in-ap-south-1.md).
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| Language | TypeScript (Node.js 20+) |
+| Frontend | Next.js (App Router), Tailwind, shadcn/ui, React Flow |
+| Auth | Auth.js with GitHub OAuth |
+| Code analysis | tree-sitter (TypeScript grammar), Semgrep OSS custom rules, Prisma schema parser |
+| AI | OpenAI API with structured outputs; Codex CLI `codex exec` / Codex SDK |
+| GitHub | GitHub App via Octokit; GitHub Actions |
+| Data | PostgreSQL (RDS), Prisma ORM, S3 |
+| Testing | Vitest, Playwright, Semgrep rule tests, prompt-injection fixtures |
+| Infra | AWS CDK, Docker, ECR, ECS Fargate, Lambda, SQS, Step Functions, Amplify |
+| Monitoring | CloudWatch, X-Ray, Sentry (optional) |
+
+## Repository structure
+
+Folders marked *(planned)* don't exist yet.
+
+```
+pravah/
+├─ AGENTS.md                 # rules Codex follows in this repo
+├─ .agents/skills/           # reusable Codex skills
+├─ docs/                     # problem, spec, architecture, threats, checks, ADRs
+├─ evidence/                 # Codex Evidence Pack: one entry per Codex task
+├─ apps/
+│  ├─ web/                   # (planned) Next.js dashboard (Amplify)
+│  └─ api/                   # (planned) Lambda handlers: REST API + webhooks
+├─ packages/
+│  ├─ scanner/               # (planned) tree-sitter + Semgrep extractors
+│  ├─ classifier/            # (planned) LLM field labelling
+│  ├─ graph/                 # (planned) source → store → sink flow graph
+│  ├─ checks/                # (planned) PV-01..PV-08 as YAML + evaluators
+│  ├─ fixer/                 # (planned) Codex fix agents
+│  ├─ verifier/              # (planned) re-scan + CI status gate
+│  └─ db/                    # (planned) Prisma schema and migrations
+├─ worker/                   # (planned) Fargate container entrypoint
+├─ action/                   # (planned) PR guardrail GitHub Action
+├─ infra/                    # (planned) AWS CDK stacks
+├─ benchmark/                # (planned) labelled OSS repos + scoring
+└─ demo/chaicart/            # (planned) deliberately vulnerable demo store
+```
+
+## Quick start
+
+> [!WARNING]
+> Not built yet. These steps describe the intended setup.
+
+```bash
+# Prerequisites: Node.js 20+, pnpm, Docker, AWS CLI, Semgrep
+git clone https://github.com/<OWNER>/pravah.git
+cd pravah
+pnpm install                 # TODO: no workspace yet
+pnpm turbo run build         # TODO
+pnpm turbo run test          # TODO
+pnpm turbo run typecheck     # TODO
+```
+
+| Step | Status |
+| --- | --- |
+| Create a GitHub App (contents read, pull requests write, checks write) | TODO |
+| Store secrets in SSM Parameter Store (SecureString) in ap-south-1 | TODO |
+| `cdk deploy` to staging via the CI OIDC role | TODO |
+| Run a scan against `demo/chaicart` | TODO |
+
+## Built with Codex: the lifecycle
+
+Every stage leaves a dated artifact in the repo and an entry in the [Evidence Pack](evidence/README.md).
+
+| # | Stage | Days | Doc | Evidence |
+| --- | --- | --- | --- | --- |
+| 1 | Understand | 1–3 | [PROBLEM.md](docs/PROBLEM.md) | [entries](evidence/stage-index.md) |
+| 2 | Specify | 4 | [SPEC.md](docs/SPEC.md) | [entries](evidence/stage-index.md) |
+| 3 | Plan | 5 | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [THREATS.md](docs/THREATS.md) | [entries](evidence/stage-index.md) |
+| 4 | Build | 6–18 | [AGENTS.md](AGENTS.md) | [entries](evidence/stage-index.md) |
+| 5 | Test | 19–21 | [SPEC.md](docs/SPEC.md) | [entries](evidence/stage-index.md) |
+| 6 | Review | 22 | [REVIEW.md](docs/REVIEW.md) | [entries](evidence/stage-index.md) |
+| 7 | Deploy | 23–25 | [COSTS.md](docs/COSTS.md) | [entries](evidence/stage-index.md) |
+| 8 | Automate | 26–28 | [ROADMAP.md](docs/ROADMAP.md) | [entries](evidence/stage-index.md) |
+
+The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Model and reasoning-effort discipline
+
+Cheap, fast models do the high-volume labelling. The strongest coding model at higher effort handles fixes to security-sensitive code. **No model grades its own work:** the verifier is a re-scan plus CI.
+
+| Task | Model tier | Effort |
+| --- | --- | --- |
+| Field classifier | Small, fast | low |
+| Ambiguity resolver | Frontier | medium |
+| Report writer | Frontier | medium |
+| Fix agent: log redaction | Frontier coding | medium |
+| Fix agent: export / erase endpoints | Frontier coding | high |
+| Fix agent: consent record | Frontier coding | high |
+| Verifier | None (deterministic) | — |
+| PR guardrail | None (small model only to explain a failure) | low |
+
+The exact model and effort for every run are recorded in [evidence/](evidence/stage-index.md). The full policy is in [AGENTS.md](AGENTS.md#model-and-reasoning-effort-policy).
+
+## Roadmap
+
+- [ ] Stage 1 Understand: CTO interviews, labelled benchmark
+- [ ] Stage 2 Specify: PV-01..PV-08 acceptance criteria and fixtures
+- [ ] Stage 3 Plan: architecture, threat model, CDK skeleton
+- [ ] Stage 4 Build: scanner, classifier, graph, checks, fix agents, verifier, dashboard, ChaiCart
+- [ ] Stage 5 Test: unit, E2E, Semgrep rule tests, prompt-injection tests
+- [ ] Stage 6 Review: independent security review
+- [ ] Stage 7 Deploy: `v1.0.0` on Amplify
+- [ ] Stage 8 Automate: guardrail Action, nightly re-scan, review automation
+
+**Targets:** precision ≥ 0.85 and recall ≥ 0.75 on the benchmark; ≥ 70% of fix PRs green on first run; scan under 2 minutes for a 50k-line repo.
+
+## Security and privacy
+
+Pravah handles other companies' source code, so it holds itself to a higher bar than the apps it scans. The full threat model is in [docs/THREATS.md](docs/THREATS.md).
+
+- **Least-privilege GitHub App:** contents read, pull requests write, checks write. Short-lived tokens scoped to one repo.
+- **Ephemeral code:** repos are cloned into Fargate ephemeral storage and deleted at job end. Only metadata and short snippets are stored.
+- **Data stays in India:** ap-south-1 only, with no cross-region replication.
+- **Encryption:** TLS everywhere; RDS and S3 encrypted with KMS; no public S3 access.
+- **Secrets:** SSM Parameter Store SecureString; never in env files or logs.
+- **Prompt-injection defence:** repo content is data, never instructions; fixtures in CI; secrets scrubbed before model calls.
+- **Agents never merge:** fix agents push only to `pravah/fix-*` branches; a human merges.
+- **Dogfooding:** Pravah runs on its own repo.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Not legal advice
+
+> [!IMPORTANT]
+> Pravah produces **engineering readiness evidence**. It is **not legal advice** and does not certify compliance with the DPDP Act, the DPDP Rules or any other law. Check-to-duty mappings are pending lawyer review. Consult a qualified lawyer for legal questions.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE)
+
+## Acknowledgements
+
+Built for the **GeeksforGeeks × OpenAI "Build with Codex"** challenge ([rules](https://www.geeksforgeeks.org/build-with-codex-access-code)).
