@@ -12,7 +12,7 @@
 | **prompt** | Plan and implement an Amplify-first deployment in Mumbai, then add the approved keep-alive, public demo restrictions, spend cap setup, and deployment runbook. Leave AWS deployment and commit to the maintainer's approval. |
 | **outcome** | Implemented the Gen 3 config, managed Prisma connection and migration, credential-bound demo workflow and daily authenticated database probe, CI, revised architecture and runbook. Repository build, lint, typecheck, unit tests, seeded Chromium, and disposable PostgreSQL migration checks passed. The pinned Amplify adapter packaged the app on Linux and generated a 27-route deployment manifest. |
 | **retries** | Replaced an initial Prisma proxy with typed asynchronous client initialization after a typecheck failure. The first adapter attempt with pnpm dlx failed resolving a bundled import on Windows. The documented npx invocation compiled Next.js, but Windows refused standalone symlinks. The same adapter packaged successfully in a disposable Linux container. |
-| **PR / commit** | Pending approval on `codex/milestone-6-amplify`. |
+| **PR / commit** | [Milestone 6 feature commit](https://github.com/loksai-codes/Pravah-/commit/64ad9c1d086fc0b806274eada37cafcc51408d90) |
 | **time spent** | Agent wall time approximately 22 minutes. Human time was not measured. |
 
 ## Notes
