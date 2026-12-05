@@ -1,0 +1,7 @@
+id: PV-02
+title: 'No erasure path'
+description: 'User-linked tables with no delete/anonymise route'
+duty: 'Rights of the Data Principal (erasure)'
+severity: high
+autoFixable: true
+remediation: code

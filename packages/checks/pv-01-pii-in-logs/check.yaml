@@ -1,0 +1,7 @@
+id: PV-01
+title: 'PII in plaintext logs'
+description: 'Personal fields passed to logger calls'
+duty: 'Reasonable security safeguards'
+severity: high
+autoFixable: true
+remediation: code

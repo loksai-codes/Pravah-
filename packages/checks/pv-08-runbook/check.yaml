@@ -1,0 +1,7 @@
+id: PV-08
+title: 'No breach runbook'
+description: 'No incident/breach procedure in the repo'
+duty: 'Breach intimation'
+severity: medium
+autoFixable: false
+remediation: template

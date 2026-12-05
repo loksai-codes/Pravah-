@@ -9,5 +9,10 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "openai": "^6.49.0",
+    "zod": "^4.6.7",
+    "@pravah/scanner": "workspace:*"
   }
 }

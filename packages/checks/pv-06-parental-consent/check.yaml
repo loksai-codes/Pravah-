@@ -1,0 +1,7 @@
+id: PV-06
+title: 'Child data without parental consent'
+description: 'Age/DOB fields with no guardian-consent flow'
+duty: 'Verifiable parental consent'
+severity: high
+autoFixable: false
+remediation: human

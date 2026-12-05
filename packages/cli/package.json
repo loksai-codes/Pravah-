@@ -1,0 +1,20 @@
+{
+  "name": "@pravah/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "pravah": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "@pravah/scanner": "workspace:*",
+    "@pravah/checks": "workspace:*",
+    "commander": "^14.0.3"
+  }
+}

@@ -89,6 +89,8 @@
 
 The legal duty names come from the project doc and must be confirmed by a lawyer (see [CHECKS.md](CHECKS.md)). Each check needs at least one positive fixture and one negative fixture in `packages/checks`.
 
+The local CLI evaluates these checks against the static flow graph and inventory evidence. Reports list open, closed and inapplicable checks. Readiness is the number of closed checks divided by the number of applicable checks. JSON, Markdown and printable HTML include the observations and items requiring human review.
+
 ### PV-01: PII in plaintext logs
 
 - **Given** a logger call (for example Winston) that receives a classified personal field, **when** checks run, **then** PV-01 reports a finding with file and line.

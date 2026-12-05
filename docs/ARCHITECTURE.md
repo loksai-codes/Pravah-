@@ -18,7 +18,7 @@ Everything runs in **ap-south-1 (Mumbai)**.
 | Orchestrator | — | Step Functions (Standard) | scan → classify → check → fix → verify, with retries |
 | Worker | `worker/` | ECS Fargate (RunTask) + ECR | Clones the repo, runs scanner, classifier, checks, `codex exec` fix agents, verifier |
 | Scanner | `packages/scanner` | (in worker) | ts-morph extractors, Prisma schema parser |
-| Classifier | `packages/classifier` | (in worker) → OpenAI API | Labels fields with structured outputs and a confidence score |
+| Classifier | `packages/classifier` | (in worker) → OpenAI API | Deterministic name/type labels with an optional structured-output ambiguity pass |
 | Graph | `packages/graph` | (in worker) | Builds source → store → sink edges |
 | Checks | `packages/checks` | (in worker) | PV-01..PV-08 YAML + evaluators |
 | Fixer | `packages/fixer` | (in worker) → OpenAI (Codex) | Fix agents on `pravah/fix-*` branches |
@@ -33,7 +33,7 @@ Everything runs in **ap-south-1 (Mumbai)**.
 
 **Simpler alternative if time is short:** drop Step Functions and let one Lambda start the Fargate task directly from SQS. Record that choice in an ADR if you take it.
 
-The scanner resolves TypeScript source with ts-morph and parses Prisma schemas with DMMF. It validates the inventory with Zod and records repository-relative file and line evidence. The scanner also runs through a local Node.js CLI. See [ADR 0004](adr/0004-ts-morph-for-extraction.md) and [scanner usage](../packages/scanner/README.md).
+The scanner resolves TypeScript source with ts-morph and parses Prisma schemas with DMMF. It validates the inventory with Zod and records repository-relative file and line evidence. The Node.js CLI can also run the scanner, classifier, graph and checks locally and render JSON, Markdown or printable HTML. See [ADR 0004](adr/0004-ts-morph-for-extraction.md) and [scanner usage](../packages/scanner/README.md).
 
 ## AWS architecture
 

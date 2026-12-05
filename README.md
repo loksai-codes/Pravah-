@@ -197,13 +197,14 @@ pnpm dev
 The dashboard scaffold runs at [http://localhost:3000](http://localhost:3000).
 ChaiCart has its own install, SQLite setup and development server. See the [ChaiCart README](demo/chaicart/README.md).
 
-Scan ChaiCart from the workspace root after building:
+Scan and check ChaiCart from the workspace root after building:
 
 ```sh
-node packages/scanner/dist/cli.js scan demo/chaicart --out inventory.json
+node packages/cli/dist/index.js scan demo/chaicart --out inventory.json
+node packages/cli/dist/index.js check demo/chaicart --format html --out report.html
 ```
 
-See the [scanner README](packages/scanner/README.md) for the CLI and inventory fields.
+See the [CLI README](packages/cli/README.md) for report formats and optional model classification, and the [scanner README](packages/scanner/README.md) for the inventory fields.
 
 | Step | Status |
 | --- | --- |

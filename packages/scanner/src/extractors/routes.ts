@@ -6,6 +6,7 @@ import {
   type ParameterDeclaration,
 } from 'ts-morph';
 import type { RouteFact } from '../schema.js';
+import { guardianGate } from './controls.js';
 import {
   access,
   at,
@@ -313,6 +314,8 @@ export function extractRoutes(
       method,
       path: route,
       handler: handlerName,
+      handlers: handlers.map((handler) => at(handler, 'Route handler')),
+      guardianGate: handlers.flatMap(guardianGate),
       fields: unique(
         handlers.flatMap((handler) =>
           fieldsRead(handler, analysis, framework === 'next-action'),

@@ -1,4 +1,4 @@
-import { Node } from 'ts-morph';
+import { Node, SyntaxKind } from 'ts-morph';
 import { z } from 'zod';
 import type { SinkFact } from '../schema.js';
 import {
@@ -6,11 +6,13 @@ import {
   at,
   FileAnalysis,
   key,
+  literal,
   objectEntries,
   origins,
   unique,
   unwrap,
 } from './ast.js';
+import { scopes } from './controls.js';
 
 export const sinkConfigSchema = z.object({
   sdk: z.array(
@@ -71,11 +73,15 @@ function referencePath(node: Node): string | undefined {
   }
 }
 
-function references(root: Node, analysis: FileAnalysis) {
+function references(
+  root: Node,
+  analysis: FileAnalysis,
+  options?: { redacted: readonly string[] },
+) {
   const found = new Set<string>();
   const seen = new Set<Node>();
 
-  function visit(node: Node, suffix?: string) {
+  function visit(node: Node, suffix?: string, objectPath = '') {
     const value = unwrap(node);
     if (seen.has(value)) return;
     seen.add(value);
@@ -84,7 +90,7 @@ function references(root: Node, analysis: FileAnalysis) {
     if (path) found.add(suffix ? path + '.' + suffix : path);
     if (Node.isIdentifier(value)) {
       const added = analysis.value(value);
-      if (added) visit(added, suffix);
+      if (added) visit(added, suffix, objectPath);
       const declaration = value.getSymbol()?.getDeclarations()[0];
       if (Node.isBindingElement(declaration)) {
         const property = key(
@@ -111,17 +117,35 @@ function references(root: Node, analysis: FileAnalysis) {
     }
     if (Node.isObjectLiteralExpression(value)) {
       for (const property of value.getProperties()) {
-        if (Node.isSpreadAssignment(property)) visit(property.getExpression());
+        if (Node.isSpreadAssignment(property))
+          visit(property.getExpression(), undefined, objectPath);
         if (
           Node.isPropertyAssignment(property) ||
           Node.isShorthandPropertyAssignment(property)
         ) {
           const name = key(property.getNameNode());
-          if (name) found.add(name);
+          const propertyPath = name
+            ? objectPath
+              ? objectPath + '.' + name
+              : name
+            : objectPath;
+          if (options?.redacted.includes(propertyPath)) continue;
           const initializer = Node.isPropertyAssignment(property)
             ? property.getInitializer()
             : property.getNameNode();
-          if (initializer) visit(initializer);
+          if (
+            initializer &&
+            (!options ||
+              (!Node.isLiteralExpression(unwrap(initializer)) &&
+                ![
+                  SyntaxKind.NullKeyword,
+                  SyntaxKind.TrueKeyword,
+                  SyntaxKind.FalseKeyword,
+                ].includes(unwrap(initializer).getKind())))
+          ) {
+            if (name) found.add(name);
+            visit(initializer, undefined, propertyPath);
+          }
         }
       }
       return;
@@ -150,6 +174,36 @@ function references(root: Node, analysis: FileAnalysis) {
 
   visit(root);
   return found;
+}
+
+function pinoRedaction(
+  receiver: Node | undefined,
+  analysis: FileAnalysis,
+): string[] {
+  if (!receiver) return [];
+  const initializer = unwrap(analysis.value(receiver) ?? receiver);
+  if (
+    !Node.isCallExpression(initializer) ||
+    access(initializer.getExpression())?.name === 'child' ||
+    !origins(initializer.getExpression(), analysis).some(
+      (origin) => origin.module === 'pino',
+    )
+  )
+    return [];
+  const option = objectEntries(initializer.getArguments()[0], analysis).get(
+    'redact',
+  );
+  if (!option) return [];
+  const paths = objectEntries(option, analysis).get('paths') ?? option;
+  const array = unwrap(analysis.value(paths) ?? paths);
+  if (!Node.isArrayLiteralExpression(array)) return [];
+  return array
+    .getElements()
+    .map(literal)
+    .filter(
+      (path): path is string =>
+        path !== undefined && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(path),
+    );
 }
 
 export function extractSinks(
@@ -194,17 +248,28 @@ export function extractSinks(
       if (!logger && !http && !sdk) continue;
       const category = logger ? 'logger' : http ? 'http' : 'sdk';
       const name = sdk?.name ?? service;
+      const redactedPaths =
+        service === 'pino' ? pinoRedaction(member?.receiver, analysis) : [];
+      const args = call.getArguments();
+      const all = unique(
+        args.flatMap((argument) => [...references(argument, analysis)]),
+      );
+      const unredacted = unique(
+        args.flatMap((argument) => [
+          ...references(argument, analysis, { redacted: redactedPaths }),
+        ]),
+      );
       facts.push({
         ...at(call, `${category} ${name}.${method}`),
         kind: 'sink',
         category,
         service: name,
         method,
-        references: unique(
-          call
-            .getArguments()
-            .flatMap((argument) => [...references(argument, analysis)]),
-        ),
+        scopes: scopes(call),
+        redactedPaths: redactedPaths.length ? redactedPaths : undefined,
+        unredactedReferences:
+          unredacted.length < all.length ? unredacted : undefined,
+        references: all,
       });
       break;
     }
