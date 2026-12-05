@@ -1,0 +1,132 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobStatus {
+  queued
+  running
+  verified
+  failed
+}
+
+model User {
+  id        String     @id @default(cuid())
+  githubId  String     @unique
+  email     String?
+  createdAt DateTime   @default(now())
+  repos     Repo[]
+  audits    AuditLog[]
+}
+
+model Repo {
+  id             String @id @default(cuid())
+  userId         String
+  user           User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installationId String
+  githubRepoId   String
+  fullName       String
+  defaultBranch  String
+  canFix         Boolean @default(false)
+  scans          Scan[]
+
+  @@unique([userId, githubRepoId])
+  @@index([installationId])
+}
+
+model Scan {
+  id         String    @id @default(cuid())
+  repoId     String
+  repo       Repo      @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  commitSha  String?
+  status     JobStatus @default(queued)
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+  score      Float?
+  graphNodes Json?
+  fields     DataField[]
+  edges      FlowEdge[]
+  findings   Finding[]
+
+  @@index([repoId, createdAt])
+  @@index([status, createdAt])
+}
+
+model DataField {
+  id          String @id @default(cuid())
+  scanId      String
+  scan        Scan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  model       String
+  field       String
+  category    String
+  confidence  Float
+  confirmedBy String?
+
+  @@index([scanId])
+}
+
+model FlowEdge {
+  id       String  @id @default(cuid())
+  scanId   String
+  scan     Scan    @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  fromNode String
+  toNode   String
+  kind     String
+  field    String
+  file     String?
+  line     Int?
+  risky    Boolean @default(false)
+
+  @@index([scanId])
+}
+
+model Finding {
+  id          String @id @default(cuid())
+  scanId      String
+  scan        Scan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  checkId     String
+  severity    String
+  file        String
+  line        Int
+  explanation String
+  evidence    Json
+  status      String @default("open")
+  fixes       FixAttempt[]
+
+  @@unique([scanId, checkId])
+}
+
+model FixAttempt {
+  id         String    @id @default(cuid())
+  findingId  String
+  finding    Finding   @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  status     JobStatus @default(queued)
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+  branch     String?
+  prUrl      String?
+  ciStatus   String?
+  verified   Boolean   @default(false)
+  model      String?
+  effort     String?
+
+  @@index([findingId, createdAt])
+  @@index([status, createdAt])
+}
+
+model AuditLog {
+  id     String   @id @default(cuid())
+  actor  String
+  user   User     @relation(fields: [actor], references: [id], onDelete: Cascade)
+  action String
+  target String
+  at     DateTime @default(now())
+
+  @@index([actor, at])
+}

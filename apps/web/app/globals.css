@@ -1,1 +1,14 @@
 @import "tailwindcss" source(".");
+
+@layer base {
+  body { @apply bg-slate-50 text-slate-950 antialiased; }
+  button { @apply cursor-pointer; }
+}
+
+@layer components {
+  .shell { @apply mx-auto max-w-6xl px-6 py-10; }
+  .heading { @apply text-4xl font-semibold tracking-tight; }
+  .panel { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm; }
+  .button { @apply inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-900; }
+  .link { @apply font-medium text-teal-800 underline underline-offset-4; }
+}

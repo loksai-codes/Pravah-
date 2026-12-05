@@ -11,6 +11,7 @@ out/
 
 # Next.js
 .next/
+.next-playwright/
 next-env.d.ts
 
 # AWS CDK

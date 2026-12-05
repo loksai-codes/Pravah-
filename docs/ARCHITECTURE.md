@@ -84,6 +84,8 @@ flowchart LR
 
 The app uses `contents: read & write`, `pull_requests: write`, and `checks: write`. Short-lived installation tokens are scoped to one repository. Contents write is used only to push `pravah/fix-*` branches. A repository ruleset blocks default-branch pushes, and branch protection requires review before merge. [ADR 0003](adr/0003-github-app-permissions.md)
 
+Milestone 5 runs Next.js and a separate local worker against PostgreSQL. The web process records jobs and audit rows in one transaction. The worker claims queued rows and executes the scan or fix using the same job interface that Milestone 6 will implement on AWS. See [GitHub App setup](GITHUB_APP_SETUP.md).
+
 ## Request flow (dashboard)
 
 1. The browser loads the dashboard from Amplify. Auth.js handles the GitHub OAuth session.

@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test';
+import { db } from '@pravah/db';
+
+test('signs in, views the seeded scan, and queues a verified-fix job', async ({ page }) => {
+  await db.fixAttempt.deleteMany({ where: { findingId: 'demo-finding' } });
+  try {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+    await page.locator('input[name=password]').fill(process.env.PRAVAH_E2E_PASSWORD ?? '');
+    await page.getByRole('button', { name: /sign in/i }).click();
+    await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+    await page.getByRole('link', { name: 'View latest scan' }).click();
+    await expect(page.getByText('75%')).toBeVisible();
+    await expect(page.getByLabel('Data-flow map')).toBeVisible();
+    await expect(page.getByText('app/checkout.ts:14')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Download JSON' }).click();
+    expect((await download).suggestedFilename()).toBe('pravah-report.json');
+    await page.getByRole('button', { name: 'Fix', exact: true }).click();
+    await expect(page.getByText('Fix queued')).toBeVisible();
+    const fix = await db.fixAttempt.findFirstOrThrow({ where: { findingId: 'demo-finding' } });
+    await db.fixAttempt.update({ where: { id: fix.id }, data: {
+      status: 'verified', verified: true, prUrl: 'https://github.com/pravah-demo/chaicart/pull/1',
+    } });
+    await expect(page.getByRole('link', { name: 'View PR' })).toHaveAttribute('href', /\/pull\/1$/, { timeout: 25_000 });
+    expect(await db.auditLog.count({ where: { action: 'fix.queued', target: fix.id } })).toBe(1);
+  } finally {
+    const fixes = await db.fixAttempt.findMany({ where: { findingId: 'demo-finding' }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { target: { in: fixes.map(({ id }) => id) } } });
+    await db.fixAttempt.deleteMany({ where: { findingId: 'demo-finding' } });
+    await db.$disconnect();
+  }
+});

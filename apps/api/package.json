@@ -9,5 +9,11 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "@octokit/auth-app": "^8.3.1",
+    "@octokit/rest": "^22.0.1",
+    "@pravah/db": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

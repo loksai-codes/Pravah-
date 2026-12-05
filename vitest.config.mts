@@ -1,6 +1,6 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
-  test: { passWithNoTests: true },
+  test: { passWithNoTests: true, exclude: [...configDefaults.exclude, '**/e2e/**'] },
 });

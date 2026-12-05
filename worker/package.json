@@ -5,9 +5,18 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
+    "start": "node dist/local.js",
     "build": "tsc",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config ../vitest.config.mts"
+  },
+  "dependencies": {
+    "@octokit/rest": "^22.0.1",
+    "@pravah/api": "workspace:*",
+    "@pravah/checks": "workspace:*",
+    "@pravah/db": "workspace:*",
+    "@pravah/fixer": "workspace:*",
+    "@pravah/verifier": "workspace:*"
   }
 }
