@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Next.js
+.next/
+next-env.d.ts
+
+# AWS CDK
+cdk.out/
+cdk.context.json
+.cdk.staging/
+
+# Env and secrets (use SSM Parameter Store)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Tests and coverage
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Python (only if a scanner needs it)
+__pycache__/
+.venv/

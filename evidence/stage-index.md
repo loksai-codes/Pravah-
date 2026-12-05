@@ -5,8 +5,8 @@ One row per stage. Add entry links to the **Entries** column as they are written
 | # | Stage | Days | Stage doc | Entries |
 | --- | --- | --- | --- | --- |
 | 1 | Understand | 1–3 | [PROBLEM.md](../docs/PROBLEM.md) | |
-| 2 | Specify | 4 | [SPEC.md](../docs/SPEC.md), [CHECKS.md](../docs/CHECKS.md) | |
-| 3 | Plan | 5 | [ARCHITECTURE.md](../docs/ARCHITECTURE.md), [THREATS.md](../docs/THREATS.md), [ADRs](../docs/adr/0001-record-architecture-decisions.md) | |
+| 2 | Specify | 4 | [SPEC.md](../docs/SPEC.md), [CHECKS.md](../docs/CHECKS.md) | [Repository foundation](0001-repo-foundation.md) |
+| 3 | Plan | 5 | [ARCHITECTURE.md](../docs/ARCHITECTURE.md), [THREATS.md](../docs/THREATS.md), [ADRs](../docs/adr/0001-record-architecture-decisions.md) | [Repository foundation](0001-repo-foundation.md) |
 | 4 | Build | 6–18 | [ARCHITECTURE.md](../docs/ARCHITECTURE.md) | |
 | 5 | Test | 19–21 | [SPEC.md](../docs/SPEC.md) | |
 | 6 | Review | 22 | [REVIEW.md](../docs/REVIEW.md) | |

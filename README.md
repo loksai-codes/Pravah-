@@ -187,8 +187,8 @@ pravah/
 
 ```bash
 # Prerequisites: Node.js 20+, pnpm, Docker, AWS CLI, Semgrep
-git clone https://github.com/<OWNER>/pravah.git
-cd pravah
+git clone https://github.com/loksai-codes/Pravah-.git
+cd Pravah-
 pnpm install                 # TODO: no workspace yet
 pnpm turbo run build         # TODO
 pnpm turbo run test          # TODO
@@ -197,7 +197,7 @@ pnpm turbo run typecheck     # TODO
 
 | Step | Status |
 | --- | --- |
-| Create a GitHub App (contents read, pull requests write, checks write) | TODO |
+| Create a GitHub App (`contents: read & write`, `pull_requests: write`, `checks: write`) | TODO |
 | Store secrets in SSM Parameter Store (SecureString) in ap-south-1 | TODO |
 | `cdk deploy` to staging via the CI OIDC role | TODO |
 | Run a scan against `demo/chaicart` | TODO |
@@ -253,7 +253,7 @@ The exact model and effort for every run are recorded in [evidence/](evidence/st
 
 Pravah handles other companies' source code, so it holds itself to a higher bar than the apps it scans. The full threat model is in [docs/THREATS.md](docs/THREATS.md).
 
-- **Least-privilege GitHub App:** contents read, pull requests write, checks write. Short-lived tokens scoped to one repo.
+- **GitHub App:** `contents: read & write`, `pull_requests: write`, and `checks: write`. Installation tokens are short-lived and scoped to one repo. Contents write is used only to push `pravah/fix-*` branches. A repository ruleset blocks default-branch pushes, and branch protection requires review before merge. [ADR 0003](docs/adr/0003-github-app-permissions.md)
 - **Ephemeral code:** repos are cloned into Fargate ephemeral storage and deleted at job end. Only metadata and short snippets are stored.
 - **Data stays in India:** ap-south-1 only, with no cross-region replication.
 - **Encryption:** TLS everywhere; RDS and S3 encrypted with KMS; no public S3 access.
@@ -275,7 +275,7 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.m
 
 ## License
 
-[MIT](LICENSE)
+Copyright © 2026 Loksai Palyam. [MIT License](LICENSE)
 
 ## Acknowledgements
 
