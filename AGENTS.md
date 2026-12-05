@@ -12,7 +12,7 @@ Source of truth: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md).
 | --- | --- |
 | `apps/web` | Next.js dashboard (App Router), hosted on AWS Amplify |
 | `apps/api` | Lambda handlers: REST API + GitHub webhooks |
-| `packages/scanner` | tree-sitter + Semgrep extractors |
+| `packages/scanner` | ts-morph extractors |
 | `packages/classifier` | LLM field labelling with structured outputs |
 | `packages/graph` | source → store → sink flow graph |
 | `packages/checks` | PV-01..PV-08 as YAML + evaluators |
@@ -41,7 +41,7 @@ Use Node.js 20.19+ and the pnpm version pinned in the root package manifest.
 | Lint | `pnpm lint` | Available |
 | Typecheck | `pnpm typecheck` | Available |
 | Dev | `pnpm dev` | Dashboard scaffold |
-| Semgrep rule tests | `semgrep --test packages/scanner/rules` | TODO |
+| Scanner extractor tests | `pnpm --filter @pravah/scanner test` | Available |
 | Infra diff | `pnpm --filter infra exec cdk diff` | TODO |
 
 Run typecheck and tests for every package you touched before you say a task is done.

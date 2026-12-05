@@ -1,0 +1,21 @@
+# Match imported module names. Use "*" only as a prefix for a module suffix.
+sdk:
+  - name: analytics
+    modules:
+      ['*/lib/analytics', '*/lib/analytics.js', '*/analytics', '*/analytics.js']
+    methods: [track, identify, page]
+  - name: resend
+    modules: [resend]
+    methods: [send, sendBatch]
+  - name: segment
+    modules: ['@segment/analytics-node', 'analytics-node']
+    methods: [track, identify, page, group]
+  - name: mixpanel
+    modules: [mixpanel, mixpanel-browser]
+    methods: [track, identify, set, people.set]
+  - name: sentry
+    modules: ['@sentry/nextjs', '@sentry/node']
+    methods: [captureException, captureMessage, setUser]
+  - name: stripe
+    modules: [stripe]
+    methods: [create, update]

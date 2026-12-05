@@ -1,13 +1,24 @@
 {
   "name": "@pravah/scanner",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "pravah": "./dist/cli.js"
+  },
   "scripts": {
-    "build": "tsc",
-    "lint": "eslint . --max-warnings 0",
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src --ignore-pattern \"**/__fixtures__/**\" --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "@prisma/internals": "6.19.3",
+    "commander": "^14.0.3",
+    "ts-morph": "^27.0.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   }
 }

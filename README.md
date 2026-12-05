@@ -51,7 +51,7 @@ India's DPDP Rules were notified in **November 2025** with an **18-month phased 
 
 ```mermaid
 flowchart LR
-  A["Connect<br/>GitHub App"] --> B["Scan<br/>tree-sitter + Semgrep"]
+  A["Connect<br/>GitHub App"] --> B["Scan<br/>ts-morph"]
   B --> C["Classify<br/>small model, low effort"]
   C --> D["Map<br/>source → store → sink"]
   D --> E["Check<br/>PV-01..PV-08"]
@@ -144,11 +144,11 @@ Only two things leave AWS: model calls to OpenAI and fix PRs back to GitHub. Det
 | Language | TypeScript (Node.js 20+) |
 | Frontend | Next.js (App Router), Tailwind, shadcn/ui, React Flow |
 | Auth | Auth.js with GitHub OAuth |
-| Code analysis | tree-sitter (TypeScript grammar), Semgrep OSS custom rules, Prisma schema parser |
+| Code analysis | ts-morph (TypeScript compiler API), Prisma DMMF parser |
 | AI | OpenAI API with structured outputs; Codex CLI `codex exec` / Codex SDK |
 | GitHub | GitHub App via Octokit; GitHub Actions |
 | Data | PostgreSQL (RDS), Prisma ORM, S3 |
-| Testing | Vitest, Playwright, Semgrep rule tests, prompt-injection fixtures |
+| Testing | Vitest, Playwright, scanner extractor tests, prompt-injection fixtures |
 | Infra | AWS CDK, Docker, ECR, ECS Fargate, Lambda, SQS, Step Functions, Amplify |
 | Monitoring | CloudWatch, X-Ray, Sentry (optional) |
 
@@ -166,7 +166,7 @@ pravah/
 │  ├─ web/                   # (planned) Next.js dashboard (Amplify)
 │  └─ api/                   # (planned) Lambda handlers: REST API + webhooks
 ├─ packages/
-│  ├─ scanner/               # (planned) tree-sitter + Semgrep extractors
+│  ├─ scanner/               # ts-morph extractors
 │  ├─ classifier/            # (planned) LLM field labelling
 │  ├─ graph/                 # (planned) source → store → sink flow graph
 │  ├─ checks/                # (planned) PV-01..PV-08 as YAML + evaluators
@@ -196,6 +196,14 @@ pnpm dev
 
 The dashboard scaffold runs at [http://localhost:3000](http://localhost:3000).
 ChaiCart has its own install, SQLite setup and development server. See the [ChaiCart README](demo/chaicart/README.md).
+
+Scan ChaiCart from the workspace root after building:
+
+```sh
+node packages/scanner/dist/cli.js scan demo/chaicart --out inventory.json
+```
+
+See the [scanner README](packages/scanner/README.md) for the CLI and inventory fields.
 
 | Step | Status |
 | --- | --- |
@@ -244,7 +252,7 @@ The exact model and effort for every run are recorded in [evidence/](evidence/st
 - [ ] Stage 2 Specify: PV-01..PV-08 acceptance criteria and fixtures
 - [ ] Stage 3 Plan: architecture, threat model, CDK skeleton
 - [ ] Stage 4 Build: scanner, classifier, graph, checks, fix agents, verifier, dashboard, ChaiCart
-- [ ] Stage 5 Test: unit, E2E, Semgrep rule tests, prompt-injection tests
+- [ ] Stage 5 Test: unit, E2E, scanner extractor tests, prompt-injection tests
 - [ ] Stage 6 Review: independent security review
 - [ ] Stage 7 Deploy: `v1.0.0` on Amplify
 - [ ] Stage 8 Automate: guardrail Action, nightly re-scan, review automation

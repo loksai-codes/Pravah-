@@ -1,0 +1,4 @@
+model Tenant {
+  id   String @id
+  name String
+}

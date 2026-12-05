@@ -17,7 +17,7 @@ Everything runs in **ap-south-1 (Mumbai)**.
 | Queue | — | SQS + dead-letter queue | Scan and fix jobs |
 | Orchestrator | — | Step Functions (Standard) | scan → classify → check → fix → verify, with retries |
 | Worker | `worker/` | ECS Fargate (RunTask) + ECR | Clones the repo, runs scanner, classifier, checks, `codex exec` fix agents, verifier |
-| Scanner | `packages/scanner` | (in worker) | tree-sitter + Semgrep extractors, Prisma schema parser |
+| Scanner | `packages/scanner` | (in worker) | ts-morph extractors, Prisma schema parser |
 | Classifier | `packages/classifier` | (in worker) → OpenAI API | Labels fields with structured outputs and a confidence score |
 | Graph | `packages/graph` | (in worker) | Builds source → store → sink edges |
 | Checks | `packages/checks` | (in worker) | PV-01..PV-08 YAML + evaluators |
@@ -32,6 +32,8 @@ Everything runs in **ap-south-1 (Mumbai)**.
 | Cost control | `infra/` | AWS Budgets + Cost Anomaly Detection | Alerts at 50% / 80% |
 
 **Simpler alternative if time is short:** drop Step Functions and let one Lambda start the Fargate task directly from SQS. Record that choice in an ADR if you take it.
+
+The scanner resolves TypeScript source with ts-morph and parses Prisma schemas with DMMF. It validates the inventory with Zod and records repository-relative file and line evidence. The scanner also runs through a local Node.js CLI. See [ADR 0004](adr/0004-ts-morph-for-extraction.md) and [scanner usage](../packages/scanner/README.md).
 
 ## AWS architecture
 
@@ -105,7 +107,7 @@ sequenceDiagram
   Q->>SF: start execution
   SF->>W: RunTask (scan)
   W->>GH: clone with short-lived installation token
-  W->>W: extract (tree-sitter, Semgrep, Prisma)
+  W->>W: extract (ts-morph, Prisma DMMF)
   W->>AI: classify scrubbed snippets
   W->>W: build flow graph, run PV-01..PV-08
   W->>DB: DataField, FlowEdge, Finding

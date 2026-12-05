@@ -26,7 +26,7 @@ Dec 5, 2026 · @Loksai Palyam.In
 Pravah runs one loop: connect, scan, map, check, fix, verify, then guard every new pull request.
 
 1. **Connect.** The user signs in with GitHub and installs the Pravah GitHub App on one repo with `contents: read & write`, `pull_requests: write`, and `checks: write`. [ADR 0003](adr/0003-github-app-permissions.md)
-2. **Scan.** An ephemeral job clones the repo. Tree-sitter and Semgrep extract Prisma schema fields, API routes and form handlers, logger calls, third-party SDK calls and outbound HTTP.
+2. **Scan.** An ephemeral job clones the repo. ts-morph and the Prisma DMMF parser extract Prisma schema fields, API routes and form handlers, logger calls, third-party SDK calls and outbound HTTP.
 3. **Classify.** A small, fast model labels each field (contact, government ID such as Aadhaar or PAN, financial, location, health, age/child) with a confidence score. Low-confidence labels go to a review queue in the dashboard.
 4. **Map.** Pravah builds a flow graph: **sources** (forms, APIs) → **stores** (tables) → **sinks** (logs, analytics, payment and email processors, exports).
 5. **Check.** A rule engine runs the DPDP checks (next section). Each finding cites the provision it relates to, plus the file and line.
@@ -92,7 +92,7 @@ A one-month build fits comfortably inside AWS Free Tier credits if you stay serv
 | API | API Gateway (HTTP API) + Lambda (Node.js) | REST API, GitHub webhooks | Request-based; near zero at demo scale |
 | Job queue | Amazon SQS | Scan and fix jobs, with a dead-letter queue | Request-based; near zero |
 | Orchestration | AWS Step Functions (Standard) | scan → classify → check → fix → verify workflow, retries | Per state transition |
-| Workers | Amazon ECS on Fargate (RunTask) + Amazon ECR | Ephemeral containers that clone repos, run Semgrep and `codex exec`; no 15-minute Lambda limit | Per vCPU-second while a job runs; nothing when idle |
+| Workers | Amazon ECS on Fargate (RunTask) + Amazon ECR | Ephemeral containers that clone repos, run the Node.js scanner and `codex exec`; no 15-minute Lambda limit | Per vCPU-second while a job runs; nothing when idle |
 | Database | Amazon RDS for PostgreSQL (db.t4g.micro, single-AZ) | Users, repos, scans, findings, flow graph | Largest fixed cost; stop the instance on days you don't work |
 | Files | Amazon S3 | Reports (PDF/JSON), scan artifacts; lifecycle rule deletes after 30 days | Very low |
 | Secrets | SSM Parameter Store (SecureString) + AWS KMS | GitHub App key, OpenAI API key, webhook secret | Standard parameters are free; avoids Secrets Manager fees |
@@ -128,7 +128,7 @@ pravah/
 │  ├─ web/                   # Next.js dashboard (Amplify)
 │  └─ api/                   # Lambda handlers: REST API + GitHub webhooks
 ├─ packages/
-│  ├─ scanner/               # tree-sitter + Semgrep extractors
+│  ├─ scanner/               # ts-morph extractors
 │  ├─ classifier/            # LLM field labelling with structured outputs
 │  ├─ graph/                 # source → store → sink flow graph
 │  ├─ checks/                # PV-01..PV-08 as YAML + evaluators
@@ -162,11 +162,11 @@ pravah/
 | Language | TypeScript (Node.js 20+) |
 | Frontend | Next.js (App Router), Tailwind, shadcn/ui, React Flow for the flow map |
 | Auth | Auth.js with GitHub OAuth |
-| Code analysis | tree-sitter (TypeScript grammar), Semgrep OSS custom rules, Prisma schema parser |
+| Code analysis | ts-morph (TypeScript compiler API), Prisma DMMF parser |
 | AI | OpenAI API with structured outputs (classification); Codex CLI `codex exec` / Codex SDK (fix agents) |
 | GitHub | GitHub App via Octokit; GitHub Actions |
 | Data | PostgreSQL (RDS), Prisma ORM, S3 |
-| Testing | Vitest, Playwright, Semgrep rule tests, prompt-injection fixtures |
+| Testing | Vitest, Playwright, scanner extractor tests, prompt-injection fixtures |
 | Infra | AWS CDK, Docker, ECR, ECS Fargate, Lambda, SQS, Step Functions, Amplify |
 | Monitoring | CloudWatch, X-Ray, Sentry (optional free plan) |
 
@@ -226,7 +226,7 @@ The plan walks through all eight required stages in order, and each stage leaves
 | 5 | 3 Plan | Approve architecture and AWS design | Propose architecture, compare options, write threat model and CDK skeleton (frontier / high) | `ARCHITECTURE.md`, `THREATS.md`, `adr/`, `AGENTS.md` v1 |
 | 6–12 | 4 Build (core) | Review every PR; keep AGENTS.md current | Scanner, classifier, graph, checks, worker, CDK stacks, in parallel worktrees or cloud tasks; reusable skills (frontier / medium) | CLI that inventories the benchmark; precision ≥ 0.8 gate |
 | 13–18 | 4 Build (product) | Design the dashboard flow | Fix agents, verifier, Next.js dashboard, GitHub App, ChaiCart demo app (frontier / medium; high for erase and consent) | Working end-to-end scan → fix → verify on staging |
-| 19–21 | 5 Test | Choose attack cases and coverage goals | Unit, integration, Playwright E2E, Semgrep rule tests, prompt-injection tests (frontier / medium) | Green CI, coverage report, benchmark scores |
+| 19–21 | 5 Test | Choose attack cases and coverage goals | Unit, integration, Playwright E2E, scanner extractor tests, prompt-injection tests (frontier / medium) | Green CI, coverage report, benchmark scores |
 | 22 | 6 Review | Manual security pass; lawyer reviews check wording | Codex code review on every PR at high effort; a separate review run that did not write the code (frontier / high) | `docs/REVIEW.md` with what was found and fixed |
 | 23–25 | 7 Deploy | Approve production release; onboard 3 design partners | CDK deploy workflow, Dockerfile, migrations, rollback steps (small / low) | Live Amplify URL, tagged release `v1.0.0` |
 | 26–28 | 8 Automate | Decide what runs unattended | Pravah PR guardrail Action; nightly re-scan schedule (EventBridge); Codex GitHub Action for reviews; release automation (frontier / medium) | Action runs on your own repo; automation logs |
@@ -234,7 +234,7 @@ The plan walks through all eight required stages in order, and each stage leaves
 
 **CI/CD pipeline (GitHub Actions)**
 
-1. On every PR: lint, typecheck, unit tests, Semgrep rule tests, Pravah guardrail on its own code, Codex review comment.
+1. On every PR: lint, typecheck, unit tests, scanner extractor tests, Pravah guardrail on its own code, Codex review comment.
 2. On merge to `main`: build the worker image → push to ECR → `cdk deploy` to staging via OIDC → Playwright smoke tests.
 3. On tag `v*`: deploy to production; Amplify builds the web app.
 
