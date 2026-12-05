@@ -1,0 +1,3 @@
+/var/log/example/access.log {
+  rotate 7
+}

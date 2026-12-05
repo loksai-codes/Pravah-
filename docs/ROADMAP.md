@@ -11,7 +11,7 @@ Each stage leaves a dated artifact in the repo and an entry in the Evidence Pack
 | 5 | 3 Plan | Approve architecture and AWS design | Propose architecture, compare options, write threat model and CDK skeleton (frontier / high) | [ARCHITECTURE.md](ARCHITECTURE.md), [THREATS.md](THREATS.md), [adr/](adr/0002-aws-serverless-in-ap-south-1.md), [AGENTS.md](../AGENTS.md) v1 |
 | 6–12 | 4 Build (core) | Review every PR; keep AGENTS.md current | Scanner, classifier, graph, checks, worker, CDK stacks, in parallel worktrees or cloud tasks; reusable skills (frontier / medium) | CLI that inventories the benchmark. Day-12 gate to continue: precision ≥ 0.80. |
 | 13–18 | 4 Build (product) | Design the dashboard flow | Fix agents, verifier, Next.js dashboard, GitHub App, ChaiCart demo app (frontier / medium; high for erase and consent) | Working end-to-end scan → fix → verify on staging |
-| 19–21 | 5 Test | Choose attack cases and coverage goals | Unit, integration, Playwright E2E, Semgrep rule tests, prompt-injection tests (frontier / medium) | Green CI, coverage report, benchmark scores |
+| 19–21 | 5 Test | Choose attack cases and coverage goals | Unit, integration, Playwright E2E, scanner extractor tests, prompt-injection tests (frontier / medium) | Green CI, coverage report, benchmark scores |
 | 22 | 6 Review | Manual security pass; lawyer reviews check wording | Codex code review on every PR at high effort; a separate review run that did not write the code (frontier / high) | [REVIEW.md](REVIEW.md) with what was found and fixed |
 | 23–25 | 7 Deploy | Approve production release; onboard 3 design partners | CDK deploy workflow, Dockerfile, migrations, rollback steps (small / low) | Live Amplify URL, tagged release `v1.0.0` |
 | 26–28 | 8 Automate | Decide what runs unattended | Pravah PR guardrail Action; nightly re-scan schedule (EventBridge); Codex GitHub Action for reviews; release automation (frontier / medium) | Action runs on your own repo; automation logs |
@@ -41,7 +41,7 @@ Include at least one task where effort was **lowered** to save time and one wher
 
 ## CI/CD pipeline
 
-1. **On every PR:** lint, typecheck, unit tests, Semgrep rule tests, Pravah guardrail on its own code, Codex review comment.
+1. **On every PR:** lint, typecheck, unit tests, scanner extractor tests, Pravah guardrail on its own code, Codex review comment.
 2. **On merge to `main`:** build the worker image → push to ECR → `cdk deploy` to staging via OIDC → Playwright smoke tests.
 3. **On tag `v*`:** deploy to production; Amplify builds the web app.
 

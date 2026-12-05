@@ -1,0 +1,3 @@
+model Bad {
+  missing UnknownType
+}
