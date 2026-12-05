@@ -12,7 +12,7 @@ One row per stage. Add entry links to the **Entries** column as they are written
 | 6 | Review | 22 | [REVIEW.md](../docs/REVIEW.md) | |
 | 7 | Deploy | 23–25 | [COSTS.md](../docs/COSTS.md), [ADR 0002](../docs/adr/0002-aws-serverless-in-ap-south-1.md) | |
 | 8 | Automate | 26–28 | [ROADMAP.md](../docs/ROADMAP.md) | |
-| | Package | | | [Initial Git commit](2026-12-05-initial-commit.md), [Push the initial branch](2026-12-05-push-initial-branch.md), [Publish the repository foundation](2026-12-05-push-foundation.md) |
+| | Package | | | [Initial Git commit](2026-12-05-initial-commit.md), [Push the initial branch](2026-12-05-push-initial-branch.md), [Publish the repository foundation](2026-12-05-push-foundation.md), [Publish Milestones 1 and 2](2026-12-05-publish-milestones.md) |
 
 ## Discipline checklist
 
