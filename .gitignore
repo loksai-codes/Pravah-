@@ -9,14 +9,16 @@ out/
 .turbo/
 *.tsbuildinfo
 
-# Next.js
+# Next.js and Amplify build output
 .next/
 .next-playwright/
 .amplify/
 .open-next/
+next-env.d.ts
+
+# Amplify local settings
 .secrets/
 amplify.local.json
-next-env.d.ts
 
 # AWS CDK
 cdk.out/
