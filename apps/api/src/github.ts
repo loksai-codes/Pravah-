@@ -1,16 +1,13 @@
 import { createAppAuth } from '@octokit/auth-app';
 import { Octokit } from '@octokit/rest';
 import { z } from 'zod';
+import { githubAppPrivateKey } from './github-app-key.js';
 
 export const githubId = z.union([z.string(), z.number().int()]).transform(String).pipe(z.string().regex(/^[1-9]\d{0,15}$/)).refine(
   (id) => Number.isSafeInteger(Number(id)),
 );
 export const fullName = z.string().regex(/^[\w-]+\/[\w.-]+$/);
 export const sha = z.string().regex(/^[a-f0-9]{40}$/);
-const appEnv = z.object({
-  GITHUB_APP_ID: githubId,
-  GITHUB_APP_PRIVATE_KEY: z.string().min(1),
-});
 const repository = z.object({
   id: githubId,
   full_name: fullName,
@@ -46,16 +43,18 @@ export async function installationGrant(
   write: boolean | 'push' | 'publish',
   signal = AbortSignal.timeout(5000),
 ) {
-  const config = appEnv.parse(process.env);
+  const appId = githubId.parse(process.env.GITHUB_APP_ID);
+  const installationId = Number(githubId.parse(repo.installationId));
+  const repositoryId = Number(githubId.parse(repo.githubRepoId));
   const auth = createAppAuth({
-    appId: config.GITHUB_APP_ID,
-    privateKey: config.GITHUB_APP_PRIVATE_KEY.replaceAll('\\n', '\n'),
-    installationId: Number(githubId.parse(repo.installationId)),
+    appId,
+    privateKey: await githubAppPrivateKey(signal),
+    installationId,
     request: new Octokit({ request: { signal } }).request,
   });
   const result = await auth({
     type: 'installation',
-    repositoryIds: [Number(githubId.parse(repo.githubRepoId))],
+    repositoryIds: [repositoryId],
     permissions: write === true || write === 'publish'
       ? { contents: write === true ? 'write' : 'read', pull_requests: 'write', checks: 'write' }
       : { contents: write === 'push' ? 'write' : 'read' },

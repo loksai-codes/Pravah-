@@ -24,8 +24,8 @@ Pravah uses one GitHub App for Auth.js sign-in and repository access. Use the Gi
 | `AUTH_SECRET` | Web | Random Auth.js session secret |
 | `GITHUB_CLIENT_ID` | Web | GitHub App client ID |
 | `GITHUB_CLIENT_SECRET` | Web | GitHub App client secret |
-| `GITHUB_APP_ID` | Worker | Numeric GitHub App ID |
-| `GITHUB_APP_PRIVATE_KEY` | Worker | GitHub App PEM, with literal newlines or escaped newline sequences |
+| `GITHUB_APP_ID` | Web, worker | Numeric GitHub App ID |
+| `GITHUB_APP_PRIVATE_KEY` | Local web, standalone worker | GitHub App PEM, with literal newlines or escaped newline sequences |
 | `GITHUB_APP_SLUG` | Web | App slug from its GitHub URL |
 | `GITHUB_WEBHOOK_SECRET` | Web/API | Shared webhook HMAC secret |
 | `PRAVAH_PRIVACY_EMAIL` | Web | Maintainer's privacy contact address |
@@ -37,7 +37,7 @@ Pravah uses one GitHub App for Auth.js sign-in and repository access. Use the Gi
 | `CODEX_API_KEY` or `OPENAI_API_KEY` | Worker | Optional Codex credential for AI fixes |
 | `PRAVAH_E2E_PASSWORD` | Playwright/dev web | Automatically generated mock sign-in password for a dedicated seeded test DB |
 
-Hosted web runtime secrets live in Amplify. The worker receives its own credentials through the GitHub demo environment. Local tests run without GitHub or Codex credentials. See the [fixer README](../packages/fixer/README.md) for the offline runtime and dependency cache requirements.
+The hosted web server fetches its GitHub App signing key from Parameter Store. The other hosted web runtime secrets live in Amplify. The GitHub-hosted demo worker receives scoped installation grants from the web server and its shared credential from the GitHub demo environment. Local tests run without GitHub or Codex credentials. See the [fixer README](../packages/fixer/README.md) for the offline runtime and dependency cache requirements.
 
 ## Run locally
 

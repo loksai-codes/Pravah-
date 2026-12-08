@@ -20,15 +20,15 @@ Run commands from the repository root unless indicated. If an app named `pravah`
 
 ## 2. Prepare the GitHub demo
 
-1. Create a **public** ChaiCart repository from the contents of `demo/chaicart`, with a committed lockfile and the default branch protected. If it already exists, update it to the current fixture so it has the migration baseline and verifier test command. Record its exact `OWNER/REPOSITORY` and numeric ID. You can obtain the ID with `gh api repos/OWNER/REPOSITORY --jq .id`.
+1. Use the **public** ChaiCart repository listed in [the hosted demo config](../apps/web/lib/hosted-demo-config.ts). Keep its default branch protected and its fixture, migration baseline, verifier test command and lockfile current. If you run a fork of Pravah with its own public demo, update the checked-in repository name, numeric ID and worker workflow repository before deploying. Obtain the ID with `gh api repos/OWNER/REPOSITORY --jq .id`.
 2. Create and install the GitHub App as described in [GITHUB_APP_SETUP.md](GITHUB_APP_SETUP.md), selecting only ChaiCart. Use separate app registrations for testing and production if you need both sets of callbacks and webhooks active simultaneously. Set the real callback, setup, and webhook URLs after you have each Amplify URL.
 3. Create a fine-grained GitHub token for the **Pravah workflow repository only**, with **Actions: Read and write** and an expiry after judging. This credential dispatches the trusted workflow. Preserve the Pravah GitHub App's existing repository permissions. Standard hosted runners are free when the workflow repository itself is public. For a private workflow repository, check its GitHub usage allowance before enabling jobs. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
 4. Create GitHub environments `pravah-demo-preview`, `pravah-demo-production`, and `pravah-judging` in the **Pravah** repository. Restrict deployments to `main`. For the two demo environments set `PRAVAH_DEMO_REPO`. Set `PRAVAH_WORKER_SECRET` as an environment secret, using a different random value in each environment. Use at least 32 random bytes for matching Amplify worker and health secrets.
 5. Production uses the deterministic fix engine and runs without model credentials. Preview uses the same default. To opt in to AI fixes in preview, use a dedicated OpenAI project and a service-account key with project limits. In `pravah-demo-preview`, set `PRAVAH_FIX_ENGINE=ai`, `PRAVAH_FIX_PROVIDER=openai`, and `PRAVAH_FIX_MODEL` to the approved model ID. Store the key there as the optional `PRAVAH_DEMO_OPENAI_API_KEY` secret. [OpenAI project and API key limits](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
 
-## 3. Bootstrap staging and set secrets
+## 3. Configure staging and deploy
 
-Run the monorepo deploy from the repository root. `--filter apps/web` selects `apps/web/amplify.jsonc` and the web build directory. This app's deployment reads `migrations/` relative to the uploaded repository root. Use `<14-digit UTC timestamp>_<description>.sql` filenames and keep the `backend` block in the web config. Save the **Visit** URL from the CLI. The bootstrap landing page may be public while sign-in and job operations are still being configured. [Deploy CLI](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/deploy.html) · [Deployment metadata](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3-api/get-deployment.html)
+Run the monorepo deploy from the repository root. `--filter apps/web` selects `apps/web/amplify.jsonc` and the web build directory. This app's deployment reads `migrations/` relative to the uploaded repository root. Use `<14-digit UTC timestamp>_<description>.sql` filenames and keep the `backend` block in the web config. An environment with an existing URL can proceed directly to the key setup below. For a fresh environment without a URL, run the bootstrap once and save the **Visit** URL from the CLI. The landing page may be public during bootstrap. [Deploy CLI](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/deploy.html)
 
 ```bash
 aws amplifygen3 deploy --app pravah --filter apps/web --env preview
@@ -40,14 +40,44 @@ After every deploy, run `migration list` from the repository root for the deploy
 
 When changing the Prisma schema, add matching forward migrations to `packages/db/prisma/migrations/` and `migrations/`. CI runs `pnpm --filter @pravah/db check:migrations` and compares each history with `schema.prisma`. To run it locally, set `PRAVAH_MIGRATION_SHADOW_URL` to a disposable PostgreSQL database on a test server with the `anon`, `authenticated`, and `service_role` roles. Prisma resets the shadow database during the check.
 
-For each environment, set the nine application secrets below at the hidden CLI prompts. Use `preview` first and repeat with `production` before the production release. The GitHub App supplies `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Set `GITHUB_WEBHOOK_SECRET` to the value configured on that App. Generate an independent `AUTH_SECRET` of at least 32 random bytes for Auth.js sessions. Use the workflow dispatch token for `PRAVAH_DISPATCH_TOKEN`, the matching demo worker secret for `PRAVAH_WORKER_SECRET`, and the matching judging health secret for `PRAVAH_HEALTH_SECRET`.
+### Store the GitHub App PEM
 
-Use the application scope, which makes the values available to trusted builds and the Next.js server runtime. For a multiline private key, pipe the original PEM file from outside the repo, or paste a single line with escaped newlines.
+Gen 3 applies the 4,096-byte limit at deployment time to the names and values of an environment’s merged variables, including secrets and values from connected integrations. The CLI masks secret values. The Gen 3 secret-file flags ingest dotenv values into bindings, and the dedicated `BACKEND` scope serves managed backend configuration. The Next.js server reads the signing key from a Sydney Parameter Store `SecureString` on demand. [Amplify variable limits](https://docs.aws.amazon.com/amplify/latest/userguide/environment-variables.html) · [Custom integrations](https://docs.aws.amazon.com/amplify/latest/userguide/integrations-custom.html)
+
+Set `PEM_PATH` to the absolute path of the original GitHub App PEM outside the checkout. Use the PEM for this environment’s GitHub App. Use a CLI identity authorized to provision the Sydney parameter and execution role and to pass that role to Amplify. The read-only commands check account access. If they return `AccessDenied`, resolve the policy before continuing.
 
 ```bash
+export AWS_REGION=ap-southeast-2 AWS_DEFAULT_REGION=ap-southeast-2
 ENV_NAME=preview
-aws amplifygen3 var set GITHUB_APP_ID --secret --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set GITHUB_APP_PRIVATE_KEY --secret --app pravah --env "$ENV_NAME"
+PEM_PATH=/absolute/path/outside-the-repo/pravah-preview.pem
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+STACK_NAME="pravah-amplify-key-role-$ENV_NAME"
+PARAMETER_NAME="/pravah/$ENV_NAME/github-app-private-key"
+
+aws ssm describe-parameters --max-results 1 --no-paginate --query 'length(Parameters)' --output text
+aws ssm put-parameter --name "$PARAMETER_NAME" --type SecureString --tier Standard \
+  --value "file://$PEM_PATH" --query Version --output text
+aws ssm get-parameter --name "$PARAMETER_NAME" --with-decryption --query Parameter.Type --output text
+
+pnpm --filter @pravah/infra synth:amplify-key-role "$ACCOUNT_ID" "$ENV_NAME"
+aws cloudformation deploy --stack-name "$STACK_NAME" \
+  --template-file "infra/cdk.out/$STACK_NAME.template.json" --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
+ROLE_ARN=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+  --query 'Stacks[0].Outputs[?OutputKey==`RoleArn`].OutputValue | [0]' --output text)
+aws amplifygen3 env get --app pravah --env "$ENV_NAME" --output json \
+  --query '{Role:EnvironmentRoleArn,Mode:EnvironmentRolePermissionMode}'
+aws amplifygen3 env edit --app pravah --env "$ENV_NAME" --role-arn "$ROLE_ARN" --role-permissions-mode full
+aws amplifygen3 env get --app pravah --env "$ENV_NAME" --output json \
+  --query '{Role:EnvironmentRoleArn,Mode:EnvironmentRolePermissionMode}'
+```
+
+Record the first role and mode for rollback. Confirm the second output shows the CDK role ARN and `FULL`. The replacement role allows `ssm:GetParameter` for one exact path and the Gen 3 permissions required by this app. Supply the role ARN and permission mode together. [Execution role decision](adr/0010-sydney-github-app-key.md) · [Amplify execution roles](https://docs.aws.amazon.com/amplify/latest/userguide/add-IAM-roles.html)
+
+### Set the remaining bindings
+
+Keep the six existing Amplify secrets on preview. For a fresh environment, set them at the hidden CLI prompts. Use the GitHub App’s webhook and OAuth client secrets, an independent Auth.js secret of at least 32 random bytes, the workflow dispatch token, the matching demo worker secret and the matching judging health secret.
+
+```bash
 aws amplifygen3 var set GITHUB_WEBHOOK_SECRET --secret --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set GITHUB_CLIENT_ID --secret --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set GITHUB_CLIENT_SECRET --secret --app pravah --env "$ENV_NAME"
@@ -57,22 +87,30 @@ aws amplifygen3 var set PRAVAH_WORKER_SECRET --secret --app pravah --env "$ENV_N
 aws amplifygen3 var set PRAVAH_HEALTH_SECRET --secret --app pravah --env "$ENV_NAME"
 ```
 
-The hosted web runtime reads its secrets from Amplify. The GitHub demo environments supply the worker's shared secret and, for explicitly enabled preview AI fixes, the optional demo key. `OPENAI_API_KEY` can be omitted from Amplify and the worker. Keep the GitHub App PEM outside the repository. To supply it from a file:
+Set the App’s public numeric ID, OAuth client ID and slug for this environment. Use its stable HTTPS origin for Auth.js and the worker. The hosted demo allowlist and workflow repository are checked in, Amplify selects hosted job mode automatically, and the privacy page can use the published maintainer contact. [Auth.js deployment documentation](https://authjs.dev/getting-started/deployment)
 
 ```bash
-aws amplifygen3 var set GITHUB_APP_PRIVATE_KEY --secret --app pravah --env "$ENV_NAME" < "$PEM_PATH"
+APP_ID=your_numeric_github_app_id
+CLIENT_ID=your_github_app_oauth_client_id
+APP_SLUG=your_github_app_slug
+SITE_URL=$(aws amplifygen3 env get --app pravah --env "$ENV_NAME" --query Url --output text)
+aws amplifygen3 var set AUTH_URL "$SITE_URL" --app pravah --env "$ENV_NAME"
+aws amplifygen3 var set GITHUB_APP_ID "$APP_ID" --app pravah --env "$ENV_NAME"
+aws amplifygen3 var set GITHUB_CLIENT_ID "$CLIENT_ID" --app pravah --env "$ENV_NAME"
+aws amplifygen3 var set GITHUB_APP_SLUG "$APP_SLUG" --app pravah --env "$ENV_NAME"
 ```
 
-Set the seven ordinary runtime variables. Use the stable HTTPS origin for `SITE_URL`, without a trailing slash or path. In production, Pravah requires `AUTH_URL`. Auth.js trusts this configured origin and uses it in OAuth callbacks and redirects behind Amplify. `AUTH_TRUST_HOST` may be omitted. Set `APP_SLUG` to the GitHub App slug, `PRIVACY_EMAIL` to a monitored contact, `CHAI_REPO` and `CHAI_ID` to the allowlisted repository name and numeric ID from section 2, and `WORKFLOW_REPO` to the `OWNER/REPOSITORY` that runs the demo workflow. [Auth.js deployment documentation](https://authjs.dev/getting-started/deployment)
+On an existing environment, remove the old bindings that appear in the masked inventory. Keep `PRAVAH_DEMO_REPO` in the GitHub Actions demo environment, which reads it separately.
 
 ```bash
-aws amplifygen3 var set AUTH_URL "$SITE_URL" --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set GITHUB_APP_SLUG "$APP_SLUG" --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set PRAVAH_PRIVACY_EMAIL "$PRIVACY_EMAIL" --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set PRAVAH_JOB_MODE github --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set PRAVAH_DEMO_REPO "$CHAI_REPO" --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set PRAVAH_DEMO_REPO_ID "$CHAI_ID" --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set PRAVAH_WORKFLOW_REPO "$WORKFLOW_REPO" --app pravah --env "$ENV_NAME"
+BOUND_VARS=$(aws amplifygen3 var list --app pravah --env "$ENV_NAME" --output text) || exit 1
+BOUND_KEYS=$(cut -d= -f1 <<< "$BOUND_VARS")
+for KEY in GITHUB_APP_PRIVATE_KEY PRAVAH_JOB_MODE PRAVAH_DEMO_REPO PRAVAH_DEMO_REPO_ID PRAVAH_WORKFLOW_REPO PRAVAH_PRIVACY_EMAIL; do
+  if grep -Fxq "$KEY" <<< "$BOUND_KEYS"; then
+    aws amplifygen3 var unset "$KEY" --app pravah --env "$ENV_NAME" || exit 1
+  fi
+done
+aws amplifygen3 var list --all --app pravah --env "$ENV_NAME"
 ```
 
 Amplify supplies `AMPLIFY_BACKEND_BRANCH_ARN` and `AMPLIFY_ENVIRONMENT_NAME` automatically. The deployed app uses Amplify’s PostgreSQL connector. `DATABASE_URL` is only for local Prisma workflows.
@@ -87,12 +125,14 @@ Set the matching GitHub demo environment variable `PRAVAH_SITE_URL` to this exac
 | Active webhook URL | `$SITE_URL/api/github/webhook` |
 | Webhook secret | Same secret as `GITHUB_WEBHOOK_SECRET` in this Amplify environment |
 
-Repeat the staging deployment for these values to take effect. Use the stable environment URL for OAuth and the worker. Individual PR preview URLs are for UI review and are not registered for OAuth or job callbacks.
+Deploy from the merged release for these values to take effect. Use the stable environment URL for OAuth and the worker. Individual PR preview URLs are for UI review and are not registered for OAuth or job callbacks.
 
 ```bash
 aws amplifygen3 deploy --app pravah --filter apps/web --env preview
 aws amplifygen3 migration list --app pravah --env preview
 ```
+
+Sign in and run a ChaiCart scan and a verified fix to exercise the runtime parameter read. To rotate the key later, generate a new PEM for the same GitHub App and repeat `ssm put-parameter` with `--overwrite`. Confirm the hosted jobs work before revoking the previous key. Keep any key required by an active rollback deployment valid until that deployment leaves the rollback window.
 
 ## 4. Enable CI and publish production
 

@@ -4,7 +4,7 @@
 
 ## Summary
 
-Amplify Gen 3 Basic hosts Next.js, API routes, the GitHub webhook, and managed PostgreSQL in Sydney, Australia (`ap-southeast-2`), the only region where the AWS organization policy permits Amplify. Amplify stores hosted web runtime secrets. GitHub-hosted Actions run public ChaiCart demo jobs outside India. Production scans and fixes run deterministically. Explicit preview AI mode sends requests to OpenAI with a separate key. Indian data residency in Mumbai and a Fargate worker for private repositories remain roadmap work. Hosting Amplify in Mumbai requires a standalone AWS account. [Hosting and data ADR](adr/0005-amplify-gen3-hosting-and-data.md) · [Demo runner ADR](adr/0006-demo-runner-and-residency.md) · [Fix engine ADR](adr/0007-deterministic-fix-engine.md)
+Amplify Gen 3 Basic hosts Next.js, API routes, the GitHub webhook, and managed PostgreSQL in Sydney, Australia (`ap-southeast-2`), the only region where the AWS organization policy permits Amplify. Amplify stores the hosted web credentials except for the GitHub App signing key, which the server reads from Parameter Store in Sydney. GitHub-hosted Actions run public ChaiCart demo jobs outside India. Production scans and fixes run deterministically. Explicit preview AI mode sends requests to OpenAI with a separate key. Indian data residency in Mumbai and a Fargate worker for private repositories remain roadmap work. Hosting Amplify in Mumbai requires a standalone AWS account. [Hosting and data ADR](adr/0005-amplify-gen3-hosting-and-data.md) · [Demo runner ADR](adr/0006-demo-runner-and-residency.md) · [Fix engine ADR](adr/0007-deterministic-fix-engine.md) · [Signing key ADR](adr/0010-sydney-github-app-key.md)
 
 ```mermaid
 flowchart LR
