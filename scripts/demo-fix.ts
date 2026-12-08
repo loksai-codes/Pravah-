@@ -1,4 +1,5 @@
 import { copyFile, lstat, mkdir, mkdtemp, realpath } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,14 @@ function score(readiness: Snapshot['readiness']) {
 
 async function main() {
   const demo = fileURLToPath(new URL('../demo/chaicart/', import.meta.url));
+  const demoRequire = createRequire(join(demo, 'package.json'));
+  const prismaEnginesDir =
+    process.env.PRAVAH_PRISMA_ENGINES_DIR ??
+    dirname(
+      demoRequire.resolve('@prisma/engines/package.json', {
+        paths: [dirname(demoRequire.resolve('prisma/package.json'))],
+      }),
+    );
   const parent = await realpath(tmpdir());
   const prefix = 'pravah-demo-';
   const scratch = await mkdtemp(join(parent, prefix));
@@ -31,7 +40,21 @@ async function main() {
   try {
     await mkdir(context().hooks);
     await mkdir(target);
-    const files = (await git(demo, ['ls-files', '-z', '--', '.'], context()))
+    const files = (
+      await git(
+        demo,
+        [
+          'ls-files',
+          '--cached',
+          '--others',
+          '--exclude-standard',
+          '-z',
+          '--',
+          '.',
+        ],
+        context(),
+      )
+    )
       .split('\0')
       .filter(Boolean);
     if (!files.includes('package.json'))
@@ -67,7 +90,15 @@ async function main() {
     const before = await scanSnapshot(target, Date.now() + 60_000, runCommand);
     console.log('Before: ' + score(before.readiness));
     for (const check of fixCheckSchema.options) {
-      const attempt = await fixRepo(target, { check });
+      const attempt = await fixRepo(target, {
+        check,
+        env: {
+          ...process.env,
+          PRAVAH_FIX_ENGINE: 'deterministic',
+          PRAVAH_PRISMA_ENGINES_DIR: prismaEnginesDir,
+        },
+        logPath: join(scratch, 'fix-attempts.jsonl'),
+      });
       console.log(check + ': ' + attempt.reason);
       if (attempt.verified && attempt.branch)
         await git(target, ['switch', attempt.branch], context());

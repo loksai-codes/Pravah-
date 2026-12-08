@@ -41,7 +41,8 @@ jobs:
         run: |
           npm install --global @openai/codex@0.173.0-alpha.4.1
           probe() {
-            codex sandbox linux -P :workspace -C "$RUNNER_TEMP" +              -c sandbox_workspace_write.network_access=false -- /bin/true
+            codex sandbox linux -P :workspace -C "$RUNNER_TEMP" \
+              -c sandbox_workspace_write.network_access=false -- /bin/true
           }
           if ! probe; then
             sudo apt-get update
@@ -53,7 +54,11 @@ jobs:
             sudo apparmor_parser -r "$profile"
             probe
           fi
-          pnpm --dir demo/chaicart fetch --frozen-lockfile
+          store="$RUNNER_TEMP/pravah-pnpm-store"
+          pnpm --dir demo/chaicart install --store-dir "$store" --frozen-lockfile
+          prisma_engines="$(pnpm --dir demo/chaicart exec node -p 'require("node:path").dirname(require.resolve("@prisma/engines/package.json", { paths: [require.resolve("prisma/package.json")] }))')"
+          echo "PRAVAH_PNPM_STORE_DIR=$store" >> "$GITHUB_ENV"
+          echo "PRAVAH_PRISMA_ENGINES_DIR=$prisma_engines" >> "$GITHUB_ENV"
       - run: node worker/dist/hosted.js
         env:
           PRAVAH_JOB_KIND: ${{ inputs.kind }}
@@ -62,4 +67,6 @@ jobs:
           PRAVAH_DEMO_REPO: ${{ vars.PRAVAH_DEMO_REPO }}
           PRAVAH_WORKER_SECRET: ${{ secrets.PRAVAH_WORKER_SECRET }}
           PRAVAH_FIX_MODEL: ${{ vars.PRAVAH_FIX_MODEL }}
-          CODEX_API_KEY: ${{ inputs.kind == 'fix' && secrets.PRAVAH_DEMO_OPENAI_API_KEY || '' }}
+          PRAVAH_FIX_ENGINE: ${{ inputs.environment == 'preview' && vars.PRAVAH_FIX_ENGINE || 'deterministic' }}
+          PRAVAH_FIX_PROVIDER: ${{ inputs.environment == 'preview' && vars.PRAVAH_FIX_PROVIDER || '' }}
+          CODEX_API_KEY: ${{ inputs.kind == 'fix' && inputs.environment == 'preview' && vars.PRAVAH_FIX_ENGINE == 'ai' && vars.PRAVAH_FIX_PROVIDER == 'openai' && secrets.PRAVAH_DEMO_OPENAI_API_KEY || '' }}

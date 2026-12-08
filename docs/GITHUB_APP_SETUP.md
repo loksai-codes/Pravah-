@@ -22,20 +22,22 @@ Pravah uses one GitHub App for Auth.js sign-in and repository access. Use the Gi
 | `PRAVAH_POSTGRES_PORT` | Docker Compose | Optional loopback host port, default 5432 |
 | `AUTH_URL` | Web | Canonical dashboard origin, such as `http://localhost:3000` |
 | `AUTH_SECRET` | Web | Random Auth.js session secret |
-| `AUTH_GITHUB_ID` | Web | GitHub App client ID |
-| `AUTH_GITHUB_SECRET` | Web | GitHub App client secret |
+| `GITHUB_CLIENT_ID` | Web | GitHub App client ID |
+| `GITHUB_CLIENT_SECRET` | Web | GitHub App client secret |
 | `GITHUB_APP_ID` | Worker | Numeric GitHub App ID |
 | `GITHUB_APP_PRIVATE_KEY` | Worker | GitHub App PEM, with literal newlines or escaped newline sequences |
 | `GITHUB_APP_SLUG` | Web | App slug from its GitHub URL |
 | `GITHUB_WEBHOOK_SECRET` | Web/API | Shared webhook HMAC secret |
 | `PRAVAH_PRIVACY_EMAIL` | Web | Maintainer's privacy contact address |
-| `PRAVAH_FIX_MODEL` | Worker | Codex model identifier |
+| `PRAVAH_FIX_ENGINE` | Worker | Defaults to `deterministic`. Set to `ai` only to opt in to OpenAI fixes |
+| `PRAVAH_FIX_PROVIDER` | Worker | Set to `openai` only when opting in to AI fixes |
+| `PRAVAH_FIX_MODEL` | Worker | Codex model identifier for optional AI fixes |
 | `PRAVAH_FIX_MODEL_PV01`, `PRAVAH_FIX_MODEL_PV02`, `PRAVAH_FIX_MODEL_PV03`, `PRAVAH_FIX_MODEL_PV04` | Worker | Optional per-check Codex model overrides |
 | `PRAVAH_FIX_TIMEOUT_MS`, `PRAVAH_FIX_TOKEN_BUDGET` | Worker | Optional fixer limits |
-| `CODEX_API_KEY` or `OPENAI_API_KEY` | Worker | Credential for the existing fixer transport |
+| `CODEX_API_KEY` or `OPENAI_API_KEY` | Worker | Optional Codex credential for AI fixes |
 | `PRAVAH_E2E_PASSWORD` | Playwright/dev web | Automatically generated mock sign-in password for a dedicated seeded test DB |
 
-See the [fixer README](../packages/fixer/README.md) for Codex authentication, the offline runtime, and dependency cache requirements. Keep runtime secrets in SSM SecureString for hosted environments. Local tests need neither GitHub nor Codex credentials.
+Hosted web runtime secrets live in Amplify. The worker receives its own credentials through the GitHub demo environment. Local tests run without GitHub or Codex credentials. See the [fixer README](../packages/fixer/README.md) for the offline runtime and dependency cache requirements.
 
 ## Run locally
 

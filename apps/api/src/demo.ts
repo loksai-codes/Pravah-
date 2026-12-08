@@ -27,7 +27,7 @@ export const jobResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('failed') }),
   z.object({ status: z.literal('scan'), report: scanResult }),
   z.object({ status: z.literal('fix'), branch: z.string().regex(/^pravah\/fix-[a-z0-9-]+$/).max(100),
-    prUrl: z.string().url(), model: text.nullable(), effort: z.enum(['medium', 'high']) }),
+    prUrl: z.string().url(), model: text.nullable(), engine: z.enum(['deterministic', 'ai']).optional(), effort: z.enum(['medium', 'high']).nullable() }),
 ]);
 export function demoToken(secret: string, purpose: 'claim' | 'result', kind: string, id: string) {
   return createHmac('sha256', secret).update([purpose, kind, id].join(':')).digest('hex');

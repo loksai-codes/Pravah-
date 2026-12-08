@@ -107,7 +107,7 @@ export const localRunner: JobRunner = {
           logPath: join(path, '.git', 'pravah-attempt.jsonl'),
         });
         await db.fixAttempt.update({ where: { id: attemptId }, data: {
-          model: result.model, effort: result.effort, branch: result.branch, ciStatus: result.verified ? 'success' : 'failure',
+          model: result.model, engine: result.engine, effort: result.effort, branch: result.branch, ciStatus: result.verified ? 'success' : 'failure',
         } });
         if (!result.verified || !result.branch || !result.commit) throw new Error('Fix verification failed.');
         const commit = sha.parse(result.commit);

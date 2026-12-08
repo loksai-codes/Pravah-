@@ -4,7 +4,7 @@
 
 ## Summary
 
-Amplify Gen 3 Basic hosts Next.js, API routes, the GitHub webhook, and managed PostgreSQL in Mumbai (`ap-south-1`). GitHub-hosted Actions run public ChaiCart demo jobs outside India. Model requests for fixes go to OpenAI with a separate capped key. A Mumbai Fargate worker for private repositories remains roadmap work. [Hosting and data ADR](adr/0005-amplify-gen3-hosting-and-data.md) · [Demo runner ADR](adr/0006-demo-runner-and-residency.md)
+Amplify Gen 3 Basic hosts Next.js, API routes, the GitHub webhook, and managed PostgreSQL in Mumbai (`ap-south-1`). Amplify stores hosted web runtime secrets. GitHub-hosted Actions run public ChaiCart demo jobs outside India. Production scans and fixes run deterministically. Explicit preview AI mode sends requests to OpenAI with a separate key. A Mumbai Fargate worker for private repositories remains roadmap work. [Hosting and data ADR](adr/0005-amplify-gen3-hosting-and-data.md) · [Demo runner ADR](adr/0006-demo-runner-and-residency.md) · [Fix engine ADR](adr/0007-deterministic-fix-engine.md)
 
 ```mermaid
 flowchart LR
@@ -18,10 +18,12 @@ flowchart LR
   web -->|Dispatch by job ID| worker["GitHub Actions · outside India"]
   worker -->|Authenticated claim and result| web
   worker -->|Clone, branch, PR and check| github
-  worker -->|Bounded fix requests| model[OpenAI]
+  worker -.->|Optional AI mode only| model[OpenAI]
 ```
 
 Auth.js resolves the user's GitHub App installations. Hosted requests accept only the allowlisted public repository, enforce three scans per user per UTC day, and record job and audit metadata in one transaction before dispatch. A time-limited claim grants a single runner a repository-scoped token. Scans persist structured metadata and report downloads are rendered on demand. Fixes reuse the existing offline verifier before publication. The worker removes its temporary checkout at job end.
+
+The fixer matches PV-01 through PV-04 findings against supported logger calls, cookie-session account routes, and SQLite consent changes. It stages each patch and its tests on a temporary `pravah/fix-*` branch. The verifier installs locked dependencies and runs typecheck and tests with network access disabled and writes confined to the worktree. It re-scans a separate checkout of the candidate commit and requires the target finding to close without new findings before the worker publishes.
 
 The managed database connection is server-only and uses renewable relay credentials through Prisma's PostgreSQL adapter. Browser roles have no application-table grants. The relay's admin role bypasses RLS, so the server checks row ownership before reads and mutations. Amplify applies the SQL migration during deployment. Docker Compose and Prisma Migrate provide the local equivalent.
 
@@ -43,7 +45,7 @@ The 30-day plan schedules a nightly re-scan with EventBridge. EventBridge is not
 | `DataField` | id, scanId, model, field, category, confidence, confirmedBy | Inventory entries |
 | `FlowEdge` | id, scanId, fromNode, toNode, kind (source/store/sink), file, line | The flow graph |
 | `Finding` | id, scanId, checkId, severity, file, line, status | Check results |
-| `FixAttempt` | id, findingId, branch, prUrl, ciStatus, verified, model, effort | Fix PRs and their outcome |
+| `FixAttempt` | id, findingId, branch, prUrl, ciStatus, verified, engine, model, effort | Fix PRs and their outcome |
 | `AuditLog` | id, actor, action, target, at | Who did what, for Pravah's own accountability |
 
 ```mermaid

@@ -108,8 +108,8 @@ export async function PUT(request: Request, { params }: Context) {
       } });
     }
     if (result.status === 'fix') {
-      const { branch, prUrl, model, effort } = result;
-      await tx.fixAttempt.update({ where: { id }, data: { branch, prUrl, model, effort, verified: true, ciStatus: 'success' } });
+      const { branch, prUrl, model, engine, effort } = result;
+      await tx.fixAttempt.update({ where: { id }, data: { branch, prUrl, model, engine, effort, verified: true, ciStatus: 'success' } });
     }
     await tx.auditLog.create({ data: { actor: entry.repo.userId, target: id, action: kind + '.' + data.status } });
     return respond(204);

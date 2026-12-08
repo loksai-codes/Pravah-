@@ -1,0 +1,600 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`applies the four ChaiCart transforms, matches golden output and produces no second patch > PV-01 1`] = `
+{
+  "app/actions.ts": "'use server';
+
+import { randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import { analytics } from '../lib/analytics';
+import { catalog } from '../lib/catalog';
+import { prisma } from '../lib/db';
+import { logger } from '../lib/logger';
+import { getUser, hashSession, sessionCookie } from '../lib/session';
+import { redactLogFields } from "../pravah-redaction";
+
+const signupInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.email().transform((email) => email.toLowerCase()),
+  phone: z.string().regex(/^\\+?[0-9]{10,15}$/),
+  dateOfBirth: z.iso.date().refine((date) => date <= new Date().toISOString().slice(0, 10)),
+  panNumber: z.union([z.literal(''), z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/)]),
+});
+
+const checkoutInput = z.object({
+  tea: z.enum(['masala', 'ginger', 'cardamom']),
+  quantity: z.coerce.number().int().min(1).max(10),
+  line1: z.string().trim().min(1).max(200),
+  city: z.string().trim().min(1).max(100),
+  postalCode: z.string().regex(/^[0-9]{6}$/),
+});
+
+export async function signup(formData: FormData) {
+  const result = signupInput.safeParse(Object.fromEntries(formData));
+  if (!result.success) redirect('/signup?error=invalid');
+
+  const token = randomBytes(32).toString('hex');
+  const { name, email, phone, dateOfBirth, panNumber } = result.data;
+  try {
+    await prisma.user.create({
+      data: {
+        name,
+        email,
+        phone,
+        dateOfBirth: new Date(dateOfBirth),
+        panNumber: panNumber || null,
+        sessionHash: hashSession(token),
+      },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      redirect('/signup?error=duplicate');
+    }
+    throw error;
+  }
+
+  (await cookies()).set(sessionCookie, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+  });
+  redirect('/checkout');
+}
+
+export async function checkout(formData: FormData) {
+  const sessionUser = await getUser();
+  if (!sessionUser) redirect('/signup');
+
+  const result = checkoutInput.safeParse(Object.fromEntries(formData));
+  if (!result.success) redirect('/checkout?error=invalid');
+
+  const { tea, quantity, line1, city, postalCode } = result.data;
+  const address = { line1, city, postalCode };
+  const product = catalog[tea];
+  const user = await prisma.user.findUnique({
+    where: { id: sessionUser.id },
+    select: { id: true, email: true, phone: true },
+  });
+  if (!user) redirect('/signup');
+
+  const order = await prisma.order.create({
+    data: {
+      user: { connect: { id: user.id } },
+      address: { create: { ...address, user: { connect: { id: user.id } } } },
+      tea: product.name,
+      quantity,
+      totalPaise: product.pricePaise * quantity,
+    },
+  });
+
+  logger.info('Checkout completed', redactLogFields({ orderId: order.id, phone: user.phone, address }));
+  analytics.track('checkout', { email: user.email, phone: user.phone });
+  redirect('/orders');
+}",
+  "pravah-redaction.test.mjs": "import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+function load(path, dependencies = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  new Function('exports', 'require', outputText)(exports, (name) => {
+    assert.ok(Object.hasOwn(dependencies, name), 'Unexpected import: ' + name);
+    return dependencies[name];
+  });
+  return exports;
+}
+
+test('redacts personal values', () => {
+  const { redactPersonal, redactLogFields } = load('./pravah-redaction.ts');
+  assert.equal(redactPersonal('fictional@example.test'), '[REDACTED]');
+  assert.equal(redactPersonal({ line1: 'Fictional address' }), '[REDACTED]');
+  assert.deepEqual(redactLogFields({ orderId: 'order', nested: { phone: 'fictional', dateOfBirth: 'fictional' } }),
+    { orderId: 'order', nested: { phone: '[REDACTED]', dateOfBirth: '[REDACTED]' } });
+});
+",
+  "pravah-redaction.ts": "export function redactPersonal(_value: unknown): string {
+  return '[REDACTED]';
+}
+
+export function redactLogFields(fields: Record<string, unknown>, seen = new Set<object>()): Record<string, unknown> {
+  if (seen.has(fields)) return {};
+  const ancestors = new Set(seen).add(fields);
+  const personal = /^(?:email(?:address)?|phone(?:number)?|mobile(?:number)?|address(?:line[12])?|line[12]|street(?:address)?|shippingaddress|billingaddress|city|postalcode|postcode|pincode|zipcode|pan(?:number)?|aadhaar(?:number)?|aadhar(?:number)?|dob|dateofbirth|birthdate)$/i;
+  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [
+    name,
+    personal.test(name.replace(/[_-]/g, '')) ? redactPersonal(value) :
+      value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+        ? redactLogFields(value as Record<string, unknown>, ancestors)
+        : value,
+  ]));
+}
+",
+}
+`;
+
+exports[`applies the four ChaiCart transforms, matches golden output and produces no second patch > PV-02 1`] = `
+{
+  "app/api/account/erase/route.ts": "import { prisma } from '../../../../lib/db';
+import { getUser } from '../../../../lib/session';
+
+export async function DELETE(request: Request) {
+  if (request.headers.get('origin') !== new URL(request.url).origin) {
+    return new Response(null, { status: 403 });
+  }
+  const sessionUser = await getUser();
+  if (!sessionUser) { return new Response(null, { status: 401 }); }
+  await prisma.$transaction(async (tx) => {
+    await tx.order.deleteMany({ where: { userId: sessionUser.id } });
+    await tx.address.deleteMany({ where: { userId: sessionUser.id } });
+    await tx.user.deleteMany({ where: { id: sessionUser.id } });
+  });
+  return new Response(null, { status: 204 });
+}
+",
+  "pravah-erase.test.mjs": "import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+function load(path, dependencies = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  new Function('exports', 'require', outputText)(exports, (name) => {
+    assert.ok(Object.hasOwn(dependencies, name), 'Unexpected import: ' + name);
+    return dependencies[name];
+  });
+  return exports;
+}
+
+test('erase is scoped to the session, never a supplied user ID', async () => {
+  const calls = [];
+  let session = null;
+  const user = { id: 'owner' };
+  const tx = {
+    user: {
+      findUnique: async ({ where }) => { calls.push(where); return user; },
+      deleteMany: async ({ where }) => { calls.push(where); },
+    },
+  };
+  for (const model of ["order","address"]) {
+    tx[model] = {
+      findMany: async ({ where }) => { calls.push(where); return [user]; },
+      deleteMany: async ({ where }) => { calls.push(where); },
+    };
+  }
+  const routes = load('./app/api/account/erase/route.ts', {
+    '../../../../lib/db': { prisma: { ...tx, $transaction: async (callback) => callback(tx) } },
+    '../../../../lib/session': { getUser: async () => session },
+  });
+  const request = new Request('https://example.test/api/account/erase?userId=victim', {
+    method: 'DELETE', headers: { Origin: 'https://example.test' },
+  });
+  const handler = routes.DELETE;
+  const handle = handler;
+  assert.equal((await handle(request)).status, 401);
+  assert.equal(calls.length, 0);
+  session = user;
+  const response = await handle(request);
+  assert.equal(response.status, 204);
+
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((where) => Object.values(where).length === 1 && Object.values(where)[0] === user.id));
+});
+",
+}
+`;
+
+exports[`applies the four ChaiCart transforms, matches golden output and produces no second patch > PV-03 1`] = `
+{
+  "app/api/account/export/route.ts": "import { prisma } from '../../../../lib/db';
+import { getUser } from '../../../../lib/session';
+
+export async function GET() {
+  const sessionUser = await getUser();
+  if (!sessionUser) { return new Response(null, { status: 401 }); }
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: sessionUser.id }, select: { id: true, name: true, email: true, phone: true, dateOfBirth: true, panNumber: true } });
+    if (!user) { return new Response(null, { status: 404 }); }
+    const order = await tx.order.findMany({ where: { userId: sessionUser.id } });
+    const address = await tx.address.findMany({ where: { userId: sessionUser.id } });
+    return Response.json({ user, order, address }, { headers: { 'Cache-Control': 'no-store' } });
+  });
+}
+",
+  "pravah-export.test.mjs": "import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+function load(path, dependencies = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  new Function('exports', 'require', outputText)(exports, (name) => {
+    assert.ok(Object.hasOwn(dependencies, name), 'Unexpected import: ' + name);
+    return dependencies[name];
+  });
+  return exports;
+}
+
+test('export is scoped to the session, never a supplied user ID', async () => {
+  const calls = [];
+  let session = null;
+  const user = { id: 'owner' };
+  const tx = {
+    user: {
+      findUnique: async ({ where }) => { calls.push(where); return user; },
+      deleteMany: async ({ where }) => { calls.push(where); },
+    },
+  };
+  for (const model of ["order","address"]) {
+    tx[model] = {
+      findMany: async ({ where }) => { calls.push(where); return [user]; },
+      deleteMany: async ({ where }) => { calls.push(where); },
+    };
+  }
+  const routes = load('./app/api/account/export/route.ts', {
+    '../../../../lib/db': { prisma: { ...tx, $transaction: async (callback) => callback(tx) } },
+    '../../../../lib/session': { getUser: async () => session },
+  });
+  const request = new Request('https://example.test/api/account/export?userId=victim', {
+    method: 'GET', headers: { Origin: 'https://example.test' },
+  });
+  const handler = routes.GET;
+  const handle = handler;
+  assert.equal((await handle(request)).status, 401);
+  assert.equal(calls.length, 0);
+  session = user;
+  const response = await handle(request);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).user.id, user.id);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((where) => Object.values(where).length === 1 && Object.values(where)[0] === user.id));
+});
+",
+}
+`;
+
+exports[`applies the four ChaiCart transforms, matches golden output and produces no second patch > PV-04 1`] = `
+{
+  "app/actions.ts": "'use server';
+
+import { randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import { analytics } from '../lib/analytics';
+import { catalog } from '../lib/catalog';
+import { prisma } from '../lib/db';
+import { logger } from '../lib/logger';
+import { getUser, hashSession, sessionCookie } from '../lib/session';
+import { redactLogFields } from "../pravah-redaction";
+
+const signupInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.email().transform((email) => email.toLowerCase()),
+  phone: z.string().regex(/^\\+?[0-9]{10,15}$/),
+  dateOfBirth: z.iso.date().refine((date) => date <= new Date().toISOString().slice(0, 10)),
+  panNumber: z.union([z.literal(''), z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/)]),
+    consent: z.literal('on')
+});
+
+const checkoutInput = z.object({
+  tea: z.enum(['masala', 'ginger', 'cardamom']),
+  quantity: z.coerce.number().int().min(1).max(10),
+  line1: z.string().trim().min(1).max(200),
+  city: z.string().trim().min(1).max(100),
+  postalCode: z.string().regex(/^[0-9]{6}$/),
+});
+
+export async function signup(formData: FormData) {
+  const result = signupInput.safeParse(Object.fromEntries(formData));
+  if (!result.success) redirect('/signup?error=invalid');
+
+  const token = randomBytes(32).toString('hex');
+  const { name, email, phone, dateOfBirth, panNumber } = result.data;
+  try {
+    await prisma.user.create({
+      data: {
+        name,
+        email,
+        phone,
+        dateOfBirth: new Date(dateOfBirth),
+        panNumber: panNumber || null,
+        sessionHash: hashSession(token),
+          consent: { create: { purpose: 'account-registration', noticeVersion: '1' } }
+    },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      redirect('/signup?error=duplicate');
+    }
+    throw error;
+  }
+
+  (await cookies()).set(sessionCookie, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+  });
+  redirect('/checkout');
+}
+
+export async function checkout(formData: FormData) {
+  const sessionUser = await getUser();
+  if (!sessionUser) redirect('/signup');
+
+  const result = checkoutInput.safeParse(Object.fromEntries(formData));
+  if (!result.success) redirect('/checkout?error=invalid');
+
+  const { tea, quantity, line1, city, postalCode } = result.data;
+  const address = { line1, city, postalCode };
+  const product = catalog[tea];
+  const user = await prisma.user.findUnique({
+    where: { id: sessionUser.id },
+    select: { id: true, email: true, phone: true },
+  });
+  if (!user) redirect('/signup');
+
+  const order = await prisma.order.create({
+    data: {
+      user: { connect: { id: user.id } },
+      address: { create: { ...address, user: { connect: { id: user.id } } } },
+      tea: product.name,
+      quantity,
+      totalPaise: product.pricePaise * quantity,
+        purpose: 'order-fulfilment'
+    },
+  });
+
+  logger.info('Checkout completed', redactLogFields({ orderId: order.id, phone: user.phone, address }));
+  analytics.track('checkout', { email: user.email, phone: user.phone });
+  redirect('/orders');
+}",
+  "app/api/account/export/route.ts": "import { prisma } from '../../../../lib/db';
+import { getUser } from '../../../../lib/session';
+
+export async function GET() {
+  const sessionUser = await getUser();
+  if (!sessionUser) { return new Response(null, { status: 401 }); }
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: sessionUser.id }, select: { id: true, name: true, email: true, phone: true, dateOfBirth: true, panNumber: true } });
+    if (!user) { return new Response(null, { status: 404 }); }
+    const order = await tx.order.findMany({ where: { userId: sessionUser.id } });
+    const address = await tx.address.findMany({ where: { userId: sessionUser.id } });
+    const consent = await tx.consent.findMany({ where: { userId: sessionUser.id } });
+    return Response.json({ user, order, address, consent }, { headers: { 'Cache-Control': 'no-store' } });
+  });
+}
+",
+  "app/signup/page.tsx": "import { signup } from '../actions';
+
+export default async function SignupPage({ searchParams }: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const { error } = await searchParams;
+
+  return (
+    <>
+      <h1>Create an account</h1>
+      <p>Use fictional details in this local demo.</p>
+      {error === 'invalid' && <p role="alert">Check the details and try again.</p>}
+      {error === 'duplicate' && <p role="alert">That email is already registered. Use another fictional email.</p>}
+      <form action={signup}>
+        <label>Name<input name="name" required maxLength={100} /></label>
+        <label>Email<input name="email" type="email" required /></label>
+        <label>Phone<input name="phone" type="tel" required pattern={"\\\\+?[0-9]{10,15}"} /></label>
+        <label>Date of birth<input name="dateOfBirth" type="date" required /></label>
+        <label>PAN (optional)<input name="panNumber" pattern="[A-Z]{5}[0-9]{4}[A-Z]" maxLength={10} /></label>
+        <label><input type="checkbox" name="consent" required /> I agree to the use of my details for account registration under notice version 1.</label>
+        <button type="submit">Create account</button>
+      </form>
+    </>
+  );
+}",
+  "pravah-consent.test.mjs": "import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+function load(path, dependencies = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  new Function('exports', 'require', outputText)(exports, (name) => {
+    assert.ok(Object.hasOwn(dependencies, name), 'Unexpected import: ' + name);
+    return dependencies[name];
+  });
+  return exports;
+}
+
+
+import { z } from 'zod';
+
+test('signup requires affirmative consent and records its purpose and notice', async () => {
+  const writes = [];
+  const { signup } = load("./app/actions.ts", {
+    'node:crypto': { randomBytes: () => Buffer.alloc(32) },
+    '@prisma/client': {},
+    zod: { z },
+    'next/headers': { cookies: async () => ({ set() {} }) },
+    'next/navigation': { redirect: (path) => { throw new Error(path); } },
+    '../lib/analytics': {},
+    '../lib/catalog': {},
+    '../lib/db': { prisma: { user: { create: async ({ data }) => { writes.push(data); } } } },
+    '../lib/logger': {},
+    '../lib/session': { hashSession: () => 'fictional-session' },
+    '../pravah-redaction': {},
+  });
+  const input = { name: 'Demo User', email: 'demo@example.test', phone: '1234567890',
+    dateOfBirth: '2000-01-01', panNumber: '' };
+  const form = new URLSearchParams(input);
+  await assert.rejects(signup(form), /signup\\?error=invalid/);
+  assert.equal(writes.length, 0);
+  form.set('consent', 'on');
+  await assert.rejects(signup(form), /checkout/);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].consent, { create: { purpose: 'account-registration', noticeVersion: '1' } });
+  const migration = readFileSync(new URL('./prisma/migrations/20261205000100_pravah_consent/migration.sql', import.meta.url), 'utf8');
+  assert.match(migration, /FOREIGN KEY \\("userId"\\) REFERENCES "User" \\("id"\\) ON DELETE CASCADE/);
+});
+",
+  "pravah-export.test.mjs": "import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+function load(path, dependencies = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  new Function('exports', 'require', outputText)(exports, (name) => {
+    assert.ok(Object.hasOwn(dependencies, name), 'Unexpected import: ' + name);
+    return dependencies[name];
+  });
+  return exports;
+}
+
+test('export is scoped to the session, never a supplied user ID', async () => {
+  const calls = [];
+  let session = null;
+  const user = { id: 'owner' };
+  const tx = {
+    user: {
+      findUnique: async ({ where }) => { calls.push(where); return user; },
+      deleteMany: async ({ where }) => { calls.push(where); },
+    },
+  };
+  for (const model of ["order","address","consent"]) {
+    tx[model] = {
+      findMany: async ({ where }) => { calls.push(where); return [user]; },
+      deleteMany: async ({ where }) => { calls.push(where); },
+    };
+  }
+  const routes = load('./app/api/account/export/route.ts', {
+    '../../../../lib/db': { prisma: { ...tx, $transaction: async (callback) => callback(tx) } },
+    '../../../../lib/session': { getUser: async () => session },
+  });
+  const request = new Request('https://example.test/api/account/export?userId=victim', {
+    method: 'GET', headers: { Origin: 'https://example.test' },
+  });
+  const handler = routes.GET;
+  const handle = handler;
+  assert.equal((await handle(request)).status, 401);
+  assert.equal(calls.length, 0);
+  session = user;
+  const response = await handle(request);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).user.id, user.id);
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every((where) => Object.values(where).length === 1 && Object.values(where)[0] === user.id));
+});
+",
+  "prisma/migrations/20261205000100_pravah_consent/migration.sql": "ALTER TABLE "Order" ADD COLUMN "purpose" TEXT;
+CREATE TABLE "Consent" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "purpose" TEXT NOT NULL,
+    "noticeVersion" TEXT NOT NULL,
+    "grantedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "withdrawnAt" DATETIME,
+    CONSTRAINT "Consent_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE INDEX "Consent_userId_purpose_idx" ON "Consent"("userId", "purpose");
+",
+  "prisma/schema.prisma": "generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./chaicart.db"
+}
+
+model User {
+  consent Consent[]
+  id          String    @id @default(cuid())
+  name        String
+  email       String    @unique
+  phone       String
+  dateOfBirth DateTime
+  panNumber   String?
+  sessionHash String?   @unique
+  addresses   Address[]
+  orders      Order[]
+}
+
+model Address {
+  id         String  @id @default(cuid())
+  userId     String
+  user       User    @relation(fields: [userId], references: [id])
+  line1      String
+  city       String
+  postalCode String
+  orders     Order[]
+}
+
+model Order {
+  purpose String?
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  addressId  String
+  address    Address  @relation(fields: [addressId], references: [id])
+  tea        String
+  quantity   Int
+  totalPaise Int
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Consent {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose       String
+  noticeVersion String
+  grantedAt     DateTime  @default(now())
+  withdrawnAt   DateTime?
+
+  @@index([userId, purpose])
+}
+",
+}
+`;

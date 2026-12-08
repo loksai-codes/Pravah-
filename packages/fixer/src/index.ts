@@ -24,13 +24,15 @@ import {
 } from '@pravah/verifier';
 import { runAgent } from './agent.js';
 import {
-  effortFor,
   fixBranch,
   fixCheckSchema,
   fixConfig,
+  fixEngine,
+  type FixEngine,
   type FixCheck,
 } from './config.js';
 import { buildPrompt } from './prompt.js';
+import { applyDeterministic } from './deterministic.js';
 import {
   assertTip,
   git,
@@ -52,7 +54,8 @@ export interface FixAttempt {
   check: FixCheck;
   branch: string | null;
   model: string | null;
-  effort: 'medium' | 'high';
+  engine: FixEngine;
+  effort: 'medium' | 'high' | null;
   durationMs: number;
   verified: boolean;
   reason: string;
@@ -86,7 +89,8 @@ export async function fixRepo(
     check,
     branch: null,
     model: null,
-    effort: effortFor(check),
+    engine: 'deterministic',
+    effort: null,
     durationMs: 0,
     verified: false,
     reason: 'The attempt did not finish.',
@@ -109,9 +113,11 @@ export async function fixRepo(
   const prefix = 'pravah-fix-';
 
   try {
-    const config = fixConfig(check, env);
-    attempt.model = config.model;
-    const deadline = started + config.timeoutMs;
+    attempt.engine = fixEngine(env);
+    const config = attempt.engine === 'ai' ? fixConfig(check, env) : undefined;
+    attempt.model = config?.model ?? null;
+    attempt.effort = config?.effort ?? null;
+    const deadline = started + (config?.timeoutMs ?? 420_000);
     const { cwd, sha } = await repository(repoPath, { run, deadline });
     repo = cwd;
     const branch = fixBranch(check, sha);
@@ -148,31 +154,41 @@ export async function fixRepo(
     const files = await readdir(target);
     const manager = managerFor(manifest, files);
     await mkdir(join(target, '.cache', 'pravah-tmp'), { recursive: true });
-    const sandbox: Sandbox = { cwd: target, deadline, run, codexHome };
+    const sandbox: Sandbox = {
+      cwd: target,
+      deadline,
+      run,
+      codexHome,
+      prismaEnginesDir: env.PRAVAH_PRISMA_ENGINES_DIR,
+    };
     const probe = await sandboxCommand(sandbox, process.execPath, [
       '--version',
     ]);
     if (probe.code !== 0 || probe.stopped)
       throw new Error(explainCommand('The offline Codex sandbox', probe));
-    const install = await prepareDependencies(
-      sandbox,
-      manifest,
-      manager,
-      files,
-    );
-    if (install.code !== 0 || install.stopped)
-      throw new Error(explainCommand('Offline dependency install', install));
+    if (config) {
+      const install = await prepareDependencies(
+        sandbox,
+        manifest,
+        manager,
+        files,
+      );
+      if (install.code !== 0 || install.stopped)
+        throw new Error(explainCommand('Offline dependency install', install));
 
-    const agent = await runAgent(
-      target,
-      await buildPrompt(check, before.findings),
-      config,
-      deadline,
-      run,
-      env,
-    );
-    attempt.tokens = agent.tokens;
-    if (agent.reason) throw new Error(agent.reason);
+      const agent = await runAgent(
+        target,
+        await buildPrompt(check, before.findings),
+        config,
+        deadline,
+        run,
+        env,
+      );
+      attempt.tokens = agent.tokens;
+      if (agent.reason) throw new Error(agent.reason);
+    } else {
+      await applyDeterministic(target, check, before.findings);
+    }
     await assertTip(target, branch, sha, gitContext);
     await stageCandidate(target, gitContext);
 
@@ -268,7 +284,7 @@ export async function fixRepo(
     const message = error instanceof Error ? error.message : '';
     attempt.reason = safeReason(message);
   } finally {
-    const cleanup: GitContext = { run, deadline: Date.now() + 30_000, hooks };
+    const cleanup: GitContext = { run, deadline: Date.now() + 120_000, hooks };
     let cleanupFailed = false;
     try {
       if (repo && scratch && candidate && candidateCreated) {
@@ -330,6 +346,7 @@ export async function fixRepo(
 
 function safeReason(message: string) {
   const first = message.split('\n')[0];
+  if (first.startsWith('Unsupported pattern: ')) return first.slice(0, 300);
   return /^(?:Set PRAVAH_FIX_MODEL|Fix time and token|The target|Pass the root|Git (?:rev-parse|config|worktree|ls-files|diff|add|symbolic-ref|update-ref|write-tree|-c) |Invalid base commit|A tracked |A repository file|Repository inspection |The worktree |The patch |Potential credentials|Baseline scanner|PV-0[1-4] is absent|Pravah check |The offline Codex sandbox |A lockfile is required|Unsupported package manager|Offline dependency install |Codex |Dependency preparation |Verification commands )/.test(
     first,
   )

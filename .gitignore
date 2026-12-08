@@ -25,7 +25,7 @@ cdk.out/
 cdk.context.json
 .cdk.staging/
 
-# Env and secrets (use SSM Parameter Store)
+# Local environment files and secrets
 .env
 .env.*
 !.env.example

@@ -161,9 +161,15 @@ importers:
 
   packages/fixer:
     dependencies:
+      '@pravah/scanner':
+        specifier: workspace:*
+        version: link:../scanner
       '@pravah/verifier':
         specifier: workspace:*
         version: link:../verifier
+      ts-morph:
+        specifier: ^27.0.2
+        version: 27.0.2
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -200,6 +206,9 @@ importers:
       '@pravah/checks':
         specifier: workspace:*
         version: link:../checks
+      pnpm:
+        specifier: 10.28.2
+        version: 10.28.2
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2258,6 +2267,11 @@ packages:
   playwright@1.65.2:
     resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
     engines: {node: '>=20'}
+    hasBin: true
+
+  pnpm@10.28.2:
+    resolution: {integrity: sha512-QYcvA3rSL3NI47Heu69+hnz9RI8nJtnPdMCPGVB8MdLI56EVJbmD/rwt9kC1Q43uYCPrsfhO1DzC1lTSvDJiZA==}
+    engines: {node: '>=18.12'}
     hasBin: true
 
   postcss@8.4.31:
@@ -4553,6 +4567,8 @@ snapshots:
   playwright@1.65.2:
     dependencies:
       playwright-core: 1.65.2
+
+  pnpm@10.28.2: {}
 
   postcss@8.4.31:
     dependencies:

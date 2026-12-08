@@ -11,7 +11,9 @@
     "test": "vitest run --config ../../vitest.config.mts"
   },
   "dependencies": {
+    "@pravah/scanner": "workspace:*",
     "@pravah/verifier": "workspace:*",
+    "ts-morph": "^27.0.2",
     "zod": "^4.6.7"
   }
 }

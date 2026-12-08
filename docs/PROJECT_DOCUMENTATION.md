@@ -30,7 +30,7 @@ Pravah runs one loop: connect, scan, map, check, fix, verify, then guard every n
 3. **Classify.** A small, fast model labels each field (contact, government ID such as Aadhaar or PAN, financial, location, health, age/child) with a confidence score. Low-confidence labels go to a review queue in the dashboard.
 4. **Map.** Pravah builds a flow graph: **sources** (forms, APIs) → **stores** (tables) → **sinks** (logs, analytics, payment and email processors, exports).
 5. **Check.** A rule engine runs the DPDP checks (next section). Each finding cites the provision it relates to, plus the file and line.
-6. **Fix.** For code-fixable findings, a Codex agent writes the fix and its tests on a new branch and opens a pull request.
+6. **Fix.** For supported PV-01 through PV-04 findings, Pravah generates a deterministic patch and tests on a new branch by default. The worker opens a pull request after local verification. [Fix engine ADR](adr/0007-deterministic-fix-engine.md)
 7. **Verify.** Pravah re-scans the branch and waits for CI. A fix PR is kept only if the finding closes and tests pass; otherwise it is closed with the reason.
 8. **Guard.** A GitHub Action posts a "privacy diff" on every new PR and fails the check when new personal data reaches a sink with no classification or protection.
 
@@ -80,7 +80,7 @@ Each check's legal wording must be confirmed against the Act and Rules text, and
 
 &#91;embedded content: Pravah on AWS · 11 components, region ap-south-1\]
 
-Milestone 6 uses Amplify Gen 3 Basic for the dashboard, API and PostgreSQL in Mumbai. A GitHub-hosted Actions runner outside India processes the allowlisted public ChaiCart repository. The services below describe the earlier private-workload roadmap, not the competition deployment. See [ARCHITECTURE.md](ARCHITECTURE.md).
+Milestone 6 uses Amplify Gen 3 Basic for the dashboard, API and PostgreSQL in Mumbai. A GitHub-hosted Actions runner outside India processes the allowlisted public ChaiCart repository. Amplify stores hosted web runtime secrets. Milestone 6b runs production fixes without a model key. The services below describe the earlier private-workload roadmap, not the competition deployment. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## AWS services and cost plan
 
@@ -173,7 +173,7 @@ pravah/
 
 ## AI agents, models and reasoning effort
 
-Cheap, fast models do the high-volume labelling; the strongest coding model at higher effort handles fixes to security-sensitive code; and no model grades its own work — the verifier is a re-scan plus CI.
+Production scans use rule-based labelling, and production fixes use deterministic transforms. The model and effort policy below applies to optional model-assisted runs and planned capabilities. The verifier uses typecheck, tests, a re-scan, and GitHub check status.
 
 | Agent / task | Runs where | Model tier | Reasoning effort | Why |
 | --- | --- | --- | --- | --- |
@@ -207,7 +207,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | Code handling | Demo jobs clone public ChaiCart into ephemeral GitHub-hosted storage and delete the checkout at job end |
 | Data residency | App and database in ap-south-1; public demo processing outside India; Mumbai private-repo worker on roadmap |
 | Encryption | TLS everywhere; RDS and S3 encrypted with KMS; S3 bucket blocks public access |
-| Secrets | SSM Parameter Store SecureString; never in env files or logs; rotate the GitHub App key before the demo |
+| Secrets | Amplify environment secrets for hosted web runtime and GitHub environment secrets for demo workers. Keep credentials out of env files and logs. |
 | AWS access | CDK-defined IAM roles with least privilege; GitHub Actions deploy via OIDC; root account with MFA and no access keys |
 | Network | Fargate tasks accept no inbound traffic; API only via API Gateway; webhook signatures verified (HMAC) |
 | App security | Auth.js sessions; CSRF protection; input validation with Zod; rate limits on API Gateway |

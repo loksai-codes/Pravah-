@@ -20,9 +20,10 @@ test('signs in, views the seeded scan, and queues a verified-fix job', async ({ 
     await expect(page.getByText('Fix queued')).toBeVisible();
     const fix = await db.fixAttempt.findFirstOrThrow({ where: { findingId: 'demo-finding' } });
     await db.fixAttempt.update({ where: { id: fix.id }, data: {
-      status: 'verified', verified: true, prUrl: 'https://github.com/pravah-demo/chaicart/pull/1',
+      status: 'verified', verified: true, engine: 'deterministic', prUrl: 'https://github.com/pravah-demo/chaicart/pull/1',
     } });
     await expect(page.getByRole('link', { name: 'View PR' })).toHaveAttribute('href', /\/pull\/1$/, { timeout: 25_000 });
+    await expect(page.getByText('(deterministic)')).toBeVisible();
     expect(await db.auditLog.count({ where: { action: 'fix.queued', target: fix.id } })).toBe(1);
   } finally {
     const fixes = await db.fixAttempt.findMany({ where: { findingId: 'demo-finding' }, select: { id: true } });

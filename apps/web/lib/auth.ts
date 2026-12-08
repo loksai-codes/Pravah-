@@ -10,8 +10,8 @@ export const mockAuth = process.env.NODE_ENV === 'development' &&
   Boolean(process.env.PRAVAH_E2E_PASSWORD);
 
 const github = GitHub({
-  clientId: process.env.GITHUB_CLIENT_ID ?? process.env.AUTH_GITHUB_ID,
-  clientSecret: process.env.GITHUB_CLIENT_SECRET ?? process.env.AUTH_GITHUB_SECRET,
+  clientId: process.env.GITHUB_CLIENT_ID,
+  clientSecret: process.env.GITHUB_CLIENT_SECRET,
   authorization: { params: { scope: '' } },
   userinfo: {
     url: 'https://api.github.com/user',

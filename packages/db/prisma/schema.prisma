@@ -114,6 +114,7 @@ model FixAttempt {
   ciStatus   String?
   verified   Boolean   @default(false)
   model      String?
+  engine     String?
   effort     String?
 
   @@index([findingId, createdAt])

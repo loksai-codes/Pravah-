@@ -50,7 +50,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
               <td className="max-w-md py-4 pr-5"><strong>{finding.checkId}</strong><p>{finding.explanation}</p></td>
               <td className="pr-5">{finding.severity}</td>
               <td className="pr-5"><a className="link" href={href}>{finding.file}:{finding.line}</a></td>
-              <td>{fix && <p>Fix {fixStatus} {fix.prUrl && <a className="link" href={fix.prUrl}>View PR</a>}</p>}
+              <td>{fix && <p>Fix {fixStatus} {fix.engine && <span>({fix.engine === 'ai' ? 'AI' : 'deterministic'}) </span>}{fix.prUrl && <a className="link" href={fix.prUrl}>View PR</a>}</p>}
                 {scan.repo.canFix && ['PV-01', 'PV-02', 'PV-03', 'PV-04'].includes(finding.checkId) &&
                   (!fix || fixStatus === 'failed') && <form action="/api/actions" method="post">
                     <input type="hidden" name="action" value="fix" /><input type="hidden" name="id" value={finding.id} />

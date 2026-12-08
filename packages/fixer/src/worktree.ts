@@ -173,7 +173,7 @@ export async function stageCandidate(cwd: string, context: GitContext) {
     ),
   );
   const changed = [...new Set([...unstaged, ...staged])];
-  if (!changed.length) throw new Error('Codex did not produce a patch.');
+  if (!changed.length) throw new Error('The patch is empty.');
   if (changed.some((file) => protectedPath.test(file)))
     throw new Error('The patch changes a protected file.');
   for (const file of changed) {
@@ -258,5 +258,8 @@ export async function removeWorktree(
   ) {
     throw new Error('Unable to verify the temporary worktree for cleanup.');
   }
+  // Node can remove pnpm's Windows directory junctions and long paths before
+  // Git clears the registration for this specific worktree.
+  await rm(path, { recursive: true, force: true, maxRetries: 3 });
   await git(repo, ['worktree', 'remove', '--force', path], context);
 }

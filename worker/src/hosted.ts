@@ -51,7 +51,7 @@ async function run() {
         fullName: input.repo, branch, base: input.base, commit, evidenceCommit: commitSha,
         checkId: finding.checkId, explanation: finding.explanation, file: finding.file, line: finding.line,
       });
-      return { status: 'fix', branch, prUrl, model: fix.model, effort: fix.effort };
+      return { status: 'fix', branch, prUrl, model: fix.model, engine: fix.engine, effort: fix.effort };
     });
     const encoded = JSON.stringify(jobResult.parse(result));
     if (Buffer.byteLength(encoded) <= maxResultBytes) body = encoded;

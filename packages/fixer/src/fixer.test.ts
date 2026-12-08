@@ -15,7 +15,7 @@ import { buildPrompt } from './prompt.js';
 import { fixRepo } from './index.js';
 import { git, removeScratch } from './worktree.js';
 
-const env = { PRAVAH_FIX_MODEL: 'test-model', PRAVAH_FIX_TIMEOUT_MS: '60000' };
+const env = { PRAVAH_FIX_MODEL: 'test-model', PRAVAH_FIX_TIMEOUT_MS: '60000', PRAVAH_FIX_ENGINE: 'ai', PRAVAH_FIX_PROVIDER: 'openai' };
 const usage = JSON.stringify({
   type: 'turn.completed',
   usage: { input_tokens: 10, output_tokens: 4 },

@@ -9,6 +9,7 @@
     "dev": "pnpm db:setup && next dev --hostname 127.0.0.1 --port 3001",
     "build": "prisma generate && next build",
     "typecheck": "prisma generate && next typegen && tsc --noEmit",
+    "test": "node run-tests.mjs",
     "db:setup": "CHECKPOINT_DISABLE=1 RUST_LOG=info prisma db push",
     "db:seed": "pnpm db:setup && node prisma/seed.mjs"
   },

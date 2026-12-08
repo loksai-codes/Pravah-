@@ -2,6 +2,22 @@ import { z } from 'zod';
 
 export const fixCheckSchema = z.enum(['PV-01', 'PV-02', 'PV-03', 'PV-04']);
 export type FixCheck = z.infer<typeof fixCheckSchema>;
+export const fixEngineSchema = z.enum(['deterministic', 'ai']);
+export type FixEngine = z.infer<typeof fixEngineSchema>;
+
+export function fixEngine(env: NodeJS.ProcessEnv): FixEngine {
+  const engine = fixEngineSchema.parse(
+    env.PRAVAH_FIX_ENGINE ?? 'deterministic',
+  );
+  if (
+    engine !== 'ai' ||
+    !env.PRAVAH_FIX_PROVIDER ||
+    env.PRAVAH_FIX_PROVIDER === 'none'
+  )
+    return 'deterministic';
+  z.literal('openai').parse(env.PRAVAH_FIX_PROVIDER);
+  return 'ai';
+}
 export interface FixConfig {
   model: string;
   effort: 'medium' | 'high';

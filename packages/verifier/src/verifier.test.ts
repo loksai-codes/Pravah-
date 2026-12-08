@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { join } from 'node:path';
 import {
   decideVerification,
   verifyFix,
@@ -8,7 +9,7 @@ import {
   type CommandResult,
   type Snapshot,
 } from './index.js';
-import { sandboxArgs } from './sandbox.js';
+import { packageScript, sandboxArgs } from './sandbox.js';
 
 const ids: CheckId[] = [
   'PV-01',
@@ -156,6 +157,43 @@ describe('verification decision', () => {
     expect(
       sandboxArgs('C:/work', 'node', ['--version'], 'win32').slice(0, 2),
     ).toEqual(['sandbox', '-P']);
+  });
+
+  it('runs pnpm with mutable state and staged Prisma engines inside the worktree', async () => {
+    const run = vi.fn().mockResolvedValue(commandOk);
+    const cwd = '/work';
+    await packageScript(
+      {
+        cwd,
+        codexHome: '/isolated',
+        deadline: Date.now() + 60_000,
+        prismaEnginesDir: '/trusted/prisma',
+        run,
+      },
+      'pnpm',
+      'test',
+    );
+    const cache = join(cwd, '.cache', 'pravah-tmp');
+    expect(run.mock.calls[0][0]).toMatchObject({
+      args: expect.arrayContaining([
+        'sandbox_workspace_write.network_access=false',
+        'sandbox_workspace_write.writable_roots=[]',
+        process.execPath,
+        expect.stringMatching(/[\\/]bin[\\/]pnpm\.cjs$/),
+      ]),
+      env: {
+        npm_config_offline: 'true',
+        npm_config_store_dir: join(cache, 'pnpm-store'),
+        npm_config_cache_dir: join(cache, 'pnpm-cache'),
+        npm_config_state_dir: join(cache, 'pnpm-state'),
+        PRISMA_SCHEMA_ENGINE_BINARY: join(
+          cache,
+          'prisma-engines',
+          process.platform === 'win32' ? 'schema-engine.exe' : 'schema-engine',
+        ),
+        PRISMA_QUERY_ENGINE_LIBRARY: join(cache, 'prisma-engines', 'query-engine.node'),
+      },
+    });
   });
 
   it('terminates a running command at the wall-clock limit', async () => {

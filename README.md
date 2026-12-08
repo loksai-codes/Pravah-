@@ -55,7 +55,7 @@ flowchart LR
   B --> C["Classify<br/>small model, low effort"]
   C --> D["Map<br/>source → store → sink"]
   D --> E["Check<br/>PV-01..PV-08"]
-  E --> F["Fix<br/>Codex agent → PR"]
+  E --> F["Fix<br/>Deterministic patch → PR"]
   F --> G["Verify<br/>re-scan + CI"]
   G --> H["Guard<br/>PR GitHub Action"]
   H -. every new PR .-> B
@@ -66,7 +66,7 @@ flowchart LR
 3. **Classify:** a small, fast model labels each field (contact, government ID, financial, location, health, age/child) with a confidence score. Low-confidence labels go to a review queue.
 4. **Map:** Pravah builds a flow graph from **sources** (forms, APIs) to **stores** (tables) to **sinks** (logs, analytics, payment and email processors, exports).
 5. **Check:** a rule engine runs eight DPDP-related checks. Each finding cites the related duty, plus the file and line.
-6. **Fix:** for code-fixable findings, a Codex agent writes the fix and its tests on a `pravah/fix-*` branch and opens a PR.
+6. **Fix:** Pravah generates a deterministic patch and tests for supported findings on a `pravah/fix-*` branch.
 7. **Verify:** Pravah re-scans the branch and waits for CI. A fix PR is kept only if the finding closes and the tests pass.
 8. **Guard:** a GitHub Action posts a "privacy diff" on every PR and fails when new personal data reaches an unprotected sink.
 
@@ -104,6 +104,8 @@ The full catalogue is in [docs/CHECKS.md](docs/CHECKS.md). The legal wording is 
 
 The competition deployment uses **AWS Amplify Gen 3 Basic** for the Next.js dashboard, GitHub webhook, API routes, HTTPS previews, and managed Postgres in Mumbai (`ap-south-1`). GitHub-hosted Actions run scans and fixes for one allowlisted public ChaiCart repository outside India. A Mumbai Fargate worker for private repositories is on the roadmap. See [deployment instructions](docs/DEPLOY.md) and [architecture](docs/ARCHITECTURE.md).
 
+**Zero-cost by default.** Scans and supported PV-01 through PV-04 fixes use local rules and deterministic code transforms. Typecheck, tests, and the re-scan still gate publication. Model usage requires explicit configuration.
+
 ## Tech stack
 
 | Area | Choice |
@@ -112,7 +114,7 @@ The competition deployment uses **AWS Amplify Gen 3 Basic** for the Next.js dash
 | Frontend | Next.js (App Router), Tailwind, shadcn/ui, React Flow |
 | Auth | Auth.js with GitHub OAuth |
 | Code analysis | ts-morph (TypeScript compiler API), Prisma DMMF parser |
-| AI | OpenAI API with structured outputs; Codex CLI `codex exec` / Codex SDK |
+| Fixes | Deterministic ts-morph transforms, offline Codex sandbox, optional OpenAI via `codex exec` |
 | GitHub | GitHub App via Octokit; GitHub Actions |
 | Data | PostgreSQL (RDS), Prisma ORM, S3 |
 | Testing | Vitest, Playwright, scanner extractor tests, prompt-injection fixtures |
@@ -137,7 +139,7 @@ pravah/
 │  ├─ classifier/            # (planned) LLM field labelling
 │  ├─ graph/                 # (planned) source → store → sink flow graph
 │  ├─ checks/                # (planned) PV-01..PV-08 as YAML + evaluators
-│  ├─ fixer/                 # Codex fix agents
+│  ├─ fixer/                 # deterministic fixes and optional Codex agents
 │  ├─ verifier/              # local typecheck, tests and re-scan
 │  └─ db/                    # (planned) Prisma schema and migrations
 ├─ worker/                   # Local and hosted demo job runners
@@ -235,7 +237,7 @@ Pravah handles other companies' source code, so it holds itself to a higher bar 
 
 - **GitHub App:** `contents: read & write`, `pull_requests: write`, and `checks: write`. Installation tokens are short-lived and scoped to one repo. Contents write is used only to push `pravah/fix-*` branches. A repository ruleset blocks default-branch pushes, and branch protection requires review before merge. [ADR 0003](docs/adr/0003-github-app-permissions.md)
 - **Ephemeral code:** the demo runner deletes its public ChaiCart checkout after the job and returns structured evidence metadata.
-- **Data location:** the app and database are in Mumbai. GitHub-hosted demo processing occurs outside India, and model requests go to OpenAI.
+- **Data location:** the app and database are in Mumbai. GitHub-hosted demo processing occurs outside India. Only explicitly enabled AI mode sends fix context to OpenAI.
 - **Encryption:** TLS everywhere; RDS and S3 encrypted with KMS; no public S3 access.
 - **Secrets:** Amplify environment secrets and a separate spend-capped GitHub Actions model key. Keep both out of source, browser bundles, and logs.
 - **Prompt-injection defence:** repo content is data, never instructions; fixtures in CI; secrets scrubbed before model calls.

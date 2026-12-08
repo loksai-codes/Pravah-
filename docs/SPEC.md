@@ -60,7 +60,7 @@
 
 **As a** CTO, **I want to** click *Fix* on a code-fixable finding, **so that** a tested PR opens for me to review.
 
-- **Given** a finding for PV-01, PV-02, PV-03 or PV-04, **when** I click *Fix*, **then** a Codex agent writes code and tests on a new `pravah/fix-*` branch and opens a PR.
+- **Given** a supported finding for PV-01, PV-02, PV-03 or PV-04, **when** I click *Fix*, **then** Pravah generates code and tests on a new `pravah/fix-*` branch and opens a PR after verification.
 - **Given** a fix job, **when** it publishes a branch, **then** it uses contents write only for `pravah/fix-*`. The repository ruleset blocks pushes to the default branch, and branch protection requires review before merge.
 - **Given** a fix agent, **when** it runs, **then** it runs `codex exec` in sandboxed workspace-write mode with network disabled for its commands, and holds only a short-lived installation token for one repo.
 - **Given** a fix agent, **when** it runs out of its time or token budget, **then** the job fails cleanly and records why.
@@ -145,4 +145,4 @@ The local CLI evaluates these checks against the static flow graph and inventory
 
 ## Non-functional requirements
 
-See [THREATS.md](THREATS.md) and [ARCHITECTURE.md](ARCHITECTURE.md). In short: ap-south-1 only, KMS encryption, least-privilege IAM, secrets in SSM, prompt-injection fixtures in CI, and ≥ 70% of fix PRs green on first run (target).
+Hosted web runtime secrets live in Amplify and worker secrets live in GitHub demo environments. The security model also includes least-privilege access and prompt-injection fixtures in CI. The target is at least 70% of fix PRs green on the first run. [Threat model](THREATS.md) · [Architecture](ARCHITECTURE.md)

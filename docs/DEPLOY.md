@@ -20,11 +20,11 @@ Run commands from the repository root unless indicated. If an app named `pravah`
 
 ## 2. Prepare the GitHub demo
 
-1. Create a **public** ChaiCart repository from the contents of `demo/chaicart`, with a committed lockfile and the default branch protected. Record its exact `OWNER/REPOSITORY` and numeric ID. You can obtain the ID with `gh api repos/OWNER/REPOSITORY --jq .id`.
+1. Create a **public** ChaiCart repository from the contents of `demo/chaicart`, with a committed lockfile and the default branch protected. If it already exists, update it to the current fixture so it has the migration baseline and verifier test command. Record its exact `OWNER/REPOSITORY` and numeric ID. You can obtain the ID with `gh api repos/OWNER/REPOSITORY --jq .id`.
 2. Create and install the GitHub App as described in [GITHUB_APP_SETUP.md](GITHUB_APP_SETUP.md), selecting only ChaiCart. Use separate app registrations for testing and production if you need both sets of callbacks and webhooks active simultaneously. Set the real callback, setup, and webhook URLs after you have each Amplify URL.
 3. Create a fine-grained GitHub token for the **Pravah workflow repository only**, with **Actions: Read and write** and an expiry after judging. This credential dispatches the trusted workflow. Preserve the Pravah GitHub App's existing repository permissions. Standard hosted runners are free when the workflow repository itself is public. For a private workflow repository, check its GitHub usage allowance before enabling jobs. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
-4. Create GitHub environments `pravah-demo-preview`, `pravah-demo-production`, and `pravah-judging` in the **Pravah** repository. Restrict deployments to `main`. For the two demo environments set variables `PRAVAH_DEMO_REPO` and `PRAVAH_FIX_MODEL`. Set `PRAVAH_WORKER_SECRET` as an environment secret, using a different random value in each environment. Use at least 32 random bytes for matching Amplify worker and health secrets.
-5. In the OpenAI API platform, create a dedicated demo project and service-account API key. In the project’s **Limits**, set a small monthly spend limit and turn on **Enforce a hard limit**. Restrict model access to the model used by the workflow. If your project offers a per-key hard limit, set it on the demo key as well. Enforcement has a delay, so set the cap below your maximum acceptable spend. Add this key only as the GitHub environment secret `PRAVAH_DEMO_OPENAI_API_KEY` for the demo worker. Do not enable fixes until hard enforcement is available. [OpenAI project and API key limits](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
+4. Create GitHub environments `pravah-demo-preview`, `pravah-demo-production`, and `pravah-judging` in the **Pravah** repository. Restrict deployments to `main`. For the two demo environments set `PRAVAH_DEMO_REPO`. Set `PRAVAH_WORKER_SECRET` as an environment secret, using a different random value in each environment. Use at least 32 random bytes for matching Amplify worker and health secrets.
+5. Production uses the deterministic fix engine and runs without model credentials. Preview uses the same default. To opt in to AI fixes in preview, use a dedicated OpenAI project and a service-account key with project limits. In `pravah-demo-preview`, set `PRAVAH_FIX_ENGINE=ai`, `PRAVAH_FIX_PROVIDER=openai`, and `PRAVAH_FIX_MODEL` to the approved model ID. Store the key there as the optional `PRAVAH_DEMO_OPENAI_API_KEY` secret. [OpenAI project and API key limits](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
 
 ## 3. Bootstrap staging and set secrets
 
@@ -40,7 +40,6 @@ For each environment, set the following values at the hidden CLI prompts. Use `p
 
 ```bash
 ENV_NAME=preview
-aws amplifygen3 var set OPENAI_API_KEY --secret --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set GITHUB_APP_ID --secret --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set GITHUB_APP_PRIVATE_KEY --secret --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set GITHUB_WEBHOOK_SECRET --secret --app pravah --env "$ENV_NAME"
@@ -52,7 +51,7 @@ aws amplifygen3 var set PRAVAH_WORKER_SECRET --secret --app pravah --env "$ENV_N
 aws amplifygen3 var set PRAVAH_HEALTH_SECRET --secret --app pravah --env "$ENV_NAME"
 ```
 
-The hosted GitHub workflow uses the separate demo model key from step 2. The Amplify `OPENAI_API_KEY` is reserved for server-side use and the demo runner never reads it. Keep the GitHub App PEM outside the repository. For example, to set it from a file instead of the interactive command above:
+The hosted web runtime reads its secrets from Amplify. The GitHub demo environments supply the worker's shared secret and, for explicitly enabled preview AI fixes, the optional demo key. `OPENAI_API_KEY` can be omitted from Amplify and the worker. Keep the GitHub App PEM outside the repository. To supply it from a file:
 
 ```bash
 aws amplifygen3 var set GITHUB_APP_PRIVATE_KEY --secret --app pravah --env "$ENV_NAME" < "$PEM_PATH"
@@ -117,7 +116,7 @@ Run this before judging starts after Jan 15, then recheck during the judging win
 
 - [ ] Open the public production URL in a signed-out browser. Confirm the landing page and privacy page load and production is on the intended deployment.
 - [ ] In GitHub’s `pravah-judging` environment set `PRAVAH_SITE_URL` and the matching production `PRAVAH_HEALTH_SECRET`. Run the **Judging database health** workflow manually. Confirm success and check that the daily 03:23 UTC schedule remains enabled. GitHub can delay scheduled jobs and disables schedules on inactive public repositories after 60 days.
-- [ ] Check Amplify Usage in the console for shared build/runtime compute, delivery, backend compute, and storage headroom. Check the separate CloudWatch allowance and OpenAI demo project usage. If the database paused from inactivity, resume it and repeat the health check.
+- [ ] Check Amplify Usage in the console for shared build/runtime compute, delivery, backend compute, and storage headroom. Check the separate CloudWatch allowance. If optional AI mode is enabled, check OpenAI demo project usage. If the database paused from inactivity, resume it and repeat the health check.
 - [ ] Sign in with a GitHub user who has push access to public ChaiCart. Connect it, run a scan, inspect the map and reports, trigger Fix, and verify the PR and check run on GitHub. Confirm the webhook has a successful recent delivery. Confirm a non-allowlisted repo cannot run a hosted job.
 - [ ] Record the active deployment ID and smoke-test results. Leave the app on Basic.
 

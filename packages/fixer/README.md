@@ -1,21 +1,30 @@
 # Local privacy fix runner
 
-Build Pravah, sign in to Codex or configure its API authentication, and set `PRAVAH_FIX_MODEL` to the Codex model identifier you intend to use. The target must be the root of a Git repository with a commit, a `package.json`, and an offline dependency cache for its lockfile. The host must support the Codex workspace-write sandbox. A failed sandbox or offline install ends the attempt.
+Build Pravah and install the Codex CLI for its local sandbox. The default deterministic engine needs no model or API key. The target must be the root of a Git repository with a commit, a `package.json` with `typecheck` and `test` scripts, and an offline dependency cache for its lockfile. The host must support the Codex workspace-write sandbox. A failed sandbox or offline install ends the attempt.
 
 ```sh
 pnpm build
 pravah fix /path/to/repo --check PV-01
 ```
 
-From a checkout, replace `pravah` with `node packages/cli/dist/index.js`. Supply `--log <file>` or set `PRAVAH_FIX_LOG` to override the default `~/.pravah/fix-attempts.jsonl`. Each line contains the check, branch, model, effort, duration, token usage, verification result, reason, and verified commit when available.
+From a checkout, replace `pravah` with `node packages/cli/dist/index.js`. Supply `--log <file>` or set `PRAVAH_FIX_LOG` to override the default `~/.pravah/fix-attempts.jsonl`. Each line records the engine, check, branch, duration, verification result, reason, and verified commit when available. AI attempts also record the model, effort, and token usage when reported.
 
 ## Local Git and verification
 
+The deterministic engine uses scan coordinates and ts-morph to mask supported logger values. The Prisma account templates require a recognized cookie-session helper returning the verified Prisma user ID and explicit `userId` ownership on linked models. The supported Next.js and Express adapters reuse that helper. The Express erase handler requires `PRAVAH_ACCOUNT_ORIGIN` to match the app's exact public origin. Consent support requires a matching signup and checkout shape and a SQLite migration history. Express signup clients must send affirmative `consent: true` after presenting notice version 1. Unsupported shapes fail before a patch is written.
+
 The runner branches from the target's committed HEAD in a temporary worktree. For example, PV-01 at commit `12345678…` uses `pravah/fix-pv-01-12345678`. The caller's checkout and pending edits stay in place. Review the retained local branch before adopting the patch.
 
-The agent supplies a patch and tests. The runner stages and commits the candidate, rebuilds the test worktree from that commit, and runs the target's `typecheck` and `test` scripts in an offline Codex sandbox. It then runs the same deterministic pipeline as `pravah check` against a separate clean checkout of the tested commit. Existing test and typecheck commands must remain in place. Verification requires both scripts to pass, the target check to close, and the re-scan to find no new findings or additional evidence for an existing finding. A rejected candidate branch is discarded when its locally created ref still matches the attempt's commit. The runner uses local Git operations only.
+The selected engine supplies a patch and tests. The runner stages and commits the candidate, rebuilds the test worktree from that commit, and runs the target's `typecheck` and `test` scripts in an offline Codex sandbox. It then runs the same deterministic pipeline as `pravah check` against a separate clean checkout of the tested commit. Existing test and typecheck commands must remain in place. Verification requires both scripts to pass, the target check to close, and the re-scan to find no new findings or additional evidence for an existing finding. A rejected candidate branch is discarded when its locally created ref still matches the attempt's commit. The runner uses local Git operations only.
 
-## Codex invocation
+## Optional OpenAI mode
+
+Set `PRAVAH_FIX_ENGINE=ai`, `PRAVAH_FIX_PROVIDER=openai`, and `PRAVAH_FIX_MODEL` to the approved model ID, then configure Codex authentication. `PRAVAH_FIX_ENGINE` defaults to `deterministic`. A missing provider also selects the deterministic engine.
+
+Provider evaluation, **tested, not implemented**
+
+- OpenRouter returned HTTP 404 for `openai/gpt-oss-120b:free`. `particle-ai/particle-1:free` completed a streaming turn, then failed the scratch repository's exact-file assertion.
+- The Ollama availability check found no local installation. The inference smoke test could not run.
 
 Confirmed with `codex exec --help` and `codex sandbox --help` on Codex CLI `0.173.0-alpha.4.1`:
 
@@ -33,6 +42,17 @@ The wall-clock deadline terminates the command tree on timeout and leaves separa
 
 ## ChaiCart demonstration
 
-After building and configuring Codex, run `pnpm exec tsx scripts/demo-fix.ts`. It copies tracked ChaiCart files into a fresh temporary Git repository, attempts PV-01 through PV-04, advances to each verified local branch, and prints the before and after readiness scores. The copy is removed and the attempt log is retained.
+Build Pravah, then prime the dependencies and Prisma engines from the trusted ChaiCart fixture before running the offline verifier.
+
+```sh
+pnpm --dir demo/chaicart install --frozen-lockfile
+pnpm exec tsx scripts/demo-fix.ts
+```
+
+Use `PRAVAH_PNPM_STORE_DIR` to point to a custom pre-populated pnpm 10 store directory containing `v10` (the parent of the path printed by `pnpm store path`). The verifier copies the store's content and index into the scratch worktree for the frozen offline install. pnpm keeps its writable cache and state inside the worktree.
+
+The demo gets its native Prisma engines from the trusted ChaiCart install. Other pnpm targets with Prisma can set `PRAVAH_PRISMA_ENGINES_DIR` to a trusted, pre-populated `@prisma/engines` package directory for the installed Prisma version and platform. The verifier copies the matching binaries into the worktree while keeping install scripts and networking disabled.
+
+The demo script advances a fresh ChaiCart Git repository to each verified local branch, prints both readiness scores, and removes the copy and its temporary attempt log. ChaiCart runs its root-level `node:test` files in process so the same tests run on Node 20 and inside the Windows sandbox.
 
 For the JSONL event shape, see [OpenAI's non-interactive evaluation example](https://developers.openai.com/blog/eval-skills).
