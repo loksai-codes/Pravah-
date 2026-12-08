@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { installationToken, publishFix, sha } from '@pravah/api';
 import { checkRepo } from '@pravah/checks';
-import { db, type Repo } from '@pravah/db';
+import { getLocalDb, type Repo } from '@pravah/db';
 import { fixCheckSchema, fixRepo } from '@pravah/fixer';
 import { commandEnvironment } from '@pravah/verifier';
 import { Octokit } from '@octokit/rest';
@@ -79,6 +79,7 @@ export async function scanResultFor(path: string) {
 
 export const localRunner: JobRunner = {
   async runScan(repo, scanId) {
+    const db = getLocalDb();
     try {
       await withClone(repo, await installationToken(repo), async (path) => {
         const { nodes, fields, edges, findings, ...summary } = await scanResultFor(path);
@@ -94,6 +95,7 @@ export const localRunner: JobRunner = {
     }
   },
   async runFix(finding, attemptId) {
+    const db = getLocalDb();
     try {
       const target = await db.finding.findUniqueOrThrow({ where: { id: finding.id }, include: { scan: { include: { repo: true } } } });
       const repo = target.scan.repo;

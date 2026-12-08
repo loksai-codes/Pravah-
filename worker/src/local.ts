@@ -1,7 +1,8 @@
 import { setTimeout } from 'node:timers/promises';
-import { db } from '@pravah/db';
+import { getLocalDb } from '@pravah/db';
 import { localRunner } from './index.js';
 
+const db = getLocalDb();
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { stopping = true; });
 

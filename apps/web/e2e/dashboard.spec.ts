@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { db } from '@pravah/db';
+import { getLocalDb } from '@pravah/db';
 
 test('signs in, views the seeded scan, and queues a verified-fix job', async ({ page }) => {
+  const db = getLocalDb();
   await db.fixAttempt.deleteMany({ where: { findingId: 'demo-finding' } });
   try {
     await page.goto('/');
