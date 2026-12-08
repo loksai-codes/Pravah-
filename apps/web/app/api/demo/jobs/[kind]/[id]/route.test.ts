@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { claimMs, demoToken } from '@pravah/api';
 
@@ -12,7 +13,7 @@ vi.mock('@pravah/api', async (load) => ({ ...await load<typeof import('@pravah/a
 vi.mock('../../../../../../lib/demo', () => ({
   allowedRepo: (repo: { githubRepoId: string }) => repo.githubRepoId === '42', hostedJobs: true,
 }));
-import { PATCH, POST } from './route';
+import { PATCH, POST, PUT } from './route';
 
 const secret = 'z'.repeat(48);
 const id = 'a'.repeat(24);
@@ -33,6 +34,16 @@ it('rejects tokens scoped to the result endpoint', async () => {
   expect((await POST(request('result'), params)).status).toBe(401);
   expect(lookup).not.toHaveBeenCalled();
 });
+
+it.each([['claim', 'POST', POST], ['result', 'PUT', PUT]] as const)(
+  'rejects legacy %s tickets before accessing jobs', async (purpose, method, handler) => {
+    const oldTicket = createHmac('sha256', secret).update([purpose, 'scan', id].join(':')).digest('hex');
+    expect(oldTicket).not.toBe(demoToken(secret, purpose, 'scan', id));
+    const legacyRequest = new Request('https://example.test/job', { method, headers: { Authorization: 'Bearer ' + oldTicket } });
+    expect((await handler(legacyRequest, params)).status).toBe(401);
+    expect(lookup).not.toHaveBeenCalled();
+  },
+);
 
 it('rejects expired, previously claimed, and out-of-allowlist jobs', async () => {
   lookup.mockResolvedValueOnce({ repo, status: 'queued', createdAt: new Date(Date.now() - claimMs - 500) });

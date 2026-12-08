@@ -4,14 +4,14 @@ import { finishHostedFix, refreshFixAccess } from './hosted-fixes';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), read: vi.fn(), mint: vi.fn(), publish: vi.fn(), lookup: vi.fn(),
-  audit: vi.fn(), updateMany: vi.fn(), updateRepo: vi.fn(),
+  audit: vi.fn(), updateMany: vi.fn(), updateRepo: vi.fn(), count: vi.fn(),
 }));
 vi.mock('@pravah/api', async (load) => ({ ...await load<typeof import('@pravah/api')>(),
   canWritePublicRepo: mocks.access, githubRead: mocks.read, installationToken: mocks.mint, publishHostedFix: mocks.publish,
 }));
 vi.mock('./demo', async (load) => ({ ...await load<typeof import('./demo')>(), allowedRepo: () => true }));
 vi.mock('@pravah/db', () => {
-  const db = { fixAttempt: { findUnique: mocks.lookup, updateMany: mocks.updateMany },
+  const db = { fixAttempt: { findUnique: mocks.lookup, updateMany: mocks.updateMany, count: mocks.count },
     repo: { updateMany: mocks.updateRepo }, auditLog: { create: mocks.audit } };
   return { getDb: async () => ({ ...db, $transaction: async (operation: (db: unknown) => unknown) => operation(db) }) };
 });
@@ -20,7 +20,7 @@ const repo = { id: 'repo', userId: 'owner', user: { githubId: '7' }, githubRepoI
   fullName: 'demo/chaicart', defaultBranch: 'main', canFix: true };
 const commit = 'a'.repeat(40);
 const prUrl = 'https://github.com/demo/chaicart/pull/1';
-const fix = { id: 'job', status: 'failed', interruptedAt: new Date(), startedAt: new Date(Date.now() - runMs - 1000),
+const fix = { id: 'job', status: 'failed', publicationGeneration: 0, interruptedAt: new Date(), startedAt: new Date(Date.now() - runMs - 1000),
   pushGrantExpiresAt: new Date(Date.now() - 70_000),
   branch: 'pravah/fix-job', publicationCommit: commit, publicationBase: 'main', finding: {
     checkId: 'PV-01', file: 'example.ts', line: 2, explanation: 'Redact email.', scan: { repo, commitSha: 'b'.repeat(40) },
@@ -34,6 +34,7 @@ beforeEach(() => {
   mocks.publish.mockResolvedValue(prUrl);
   mocks.mint.mockResolvedValueOnce('read-scope').mockResolvedValueOnce('publish-scope');
   mocks.updateMany.mockResolvedValue({ count: 1 });
+  mocks.count.mockResolvedValue(1);
 });
 afterEach(() => vi.resetAllMocks());
 
@@ -43,9 +44,20 @@ it('cancels outstanding fixes when live GitHub write access has been revoked', a
   expect(await refreshFixAccess(repo, '7')).toBe(false);
   expect(mocks.updateRepo).toHaveBeenCalledWith(expect.objectContaining({ data: { canFix: false } }));
   expect(mocks.updateMany).toHaveBeenCalledWith({
-    where: { finding: { scan: { repoId: repo.id } }, status: { in: ['queued', 'running'] } },
-    data: { status: 'failed', finishedAt: expect.any(Date), interruptedAt: expect.any(Date) },
+    where: { finding: { scan: { repoId: repo.id } }, OR: [
+      { status: { in: ['queued', 'running'] } }, { publicationLeaseUntil: { gt: expect.any(Date) } },
+    ] },
+    data: { status: 'failed', finishedAt: expect.any(Date), interruptedAt: expect.any(Date), publicationGeneration: { increment: 1 } },
   });
+});
+
+it('preserves concurrent cancellation even if a GitHub result has already arrived', async () => {
+  mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+  expect(await finishHostedFix(fix.id, 'owner')).toBe('pending');
+  expect(mocks.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+    where: expect.objectContaining({ publicationGeneration: fix.publicationGeneration }),
+  }));
+  expect(mocks.audit).not.toHaveBeenCalled();
 });
 
 it('recovers a pushed fix using the stored publication identity and makes result retries a no-op', async () => {

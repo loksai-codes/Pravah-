@@ -116,6 +116,7 @@ model FixAttempt {
   publicationBase   String?
   pushGrantExpiresAt DateTime?
   publicationLeaseUntil DateTime?
+  publicationGeneration Int @default(0)
   prUrl      String?
   ciStatus   String?
   verified   Boolean   @default(false)

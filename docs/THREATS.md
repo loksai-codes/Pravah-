@@ -47,7 +47,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | I | Secrets in customer code reach a model | Scrub secrets from snippets before any model call |
 | T | Claims are forged or replayed | Separate claim, publication and result tickets, bounded job windows and payloads, atomic claims, an exact public repository check and single reservation per fix attempt |
 | E | A user's cached GitHub role permits a fix after a downgrade | Recheck the user's durable GitHub account ID and current repository role at queueing, before granting a repository-scoped contents token, and before publishing the verifier check or PR. |
-| T | A runner stops during publication | Record the verified commit and a stable branch before granting push access. Recovery checks the branch commit and reuses matching check and PR records. |
+| T | A runner stops during publication | Record the verified commit and a stable branch before granting push access. Recovery checks the branch commit and reuses matching check and PR records. Publish the verifier check only after the draft PR reports the matching head and scanned base. |
 
 ## 3. Prompt injection
 

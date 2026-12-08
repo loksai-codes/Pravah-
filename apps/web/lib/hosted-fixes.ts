@@ -17,8 +17,10 @@ export async function refreshFixAccess(repo: Repo, githubId: string) {
     await tx.repo.updateMany({ where: { id: repo.id, userId: repo.userId }, data: { canFix: allowed } });
     if (allowed) return;
     const cancelled = await tx.fixAttempt.updateMany({
-      where: { finding: { scan: { repoId: repo.id } }, status: { in: ['queued', 'running'] } },
-      data: { status: 'failed', interruptedAt: new Date(), finishedAt: new Date() },
+      where: { finding: { scan: { repoId: repo.id } }, OR: [
+        { status: { in: ['queued', 'running'] } }, { publicationLeaseUntil: { gt: new Date() } },
+      ] },
+      data: { status: 'failed', interruptedAt: new Date(), finishedAt: new Date(), publicationGeneration: { increment: 1 } },
     });
     if (cancelled.count) await tx.auditLog.create({ data: { actor: repo.userId, target: repo.id, action: 'fix.access-revoked' } });
   });
@@ -43,8 +45,10 @@ export async function finishHostedFix(id: string, recoveryOwner?: string) {
   const remaining = recoveryOwner ? 20_000 : fix.startedAt.getTime() + runMs - now;
   if (remaining <= 0) return 'pending';
   const leaseUntil = new Date(now + 45_000);
-  const where = { id, publicationLeaseUntil: leaseUntil };
+  const generation = fix.publicationGeneration;
+  const where = { id, publicationLeaseUntil: leaseUntil, publicationGeneration: generation };
   const leased = await db.fixAttempt.updateMany({ where: { id, status: fix.status,
+    publicationGeneration: generation,
     OR: [{ publicationLeaseUntil: null }, { publicationLeaseUntil: { lte: new Date(now) } }],
   }, data: { publicationLeaseUntil: leaseUntil } });
   if (!leased.count) return 'pending';
@@ -63,6 +67,7 @@ export async function finishHostedFix(id: string, recoveryOwner?: string) {
     const readToken = await installationToken(repo, false, signal);
     const checkAccess = async () => {
       if (!await canWritePublicRepo(repo, repo.user.githubId, readToken, signal)) throw new FixAccessRevoked();
+      if (!await db.fixAttempt.count({ where })) throw new FixAccessRevoked();
       signal.throwIfAborted();
     };
     await checkAccess();
@@ -90,7 +95,8 @@ export async function finishHostedFix(id: string, recoveryOwner?: string) {
     return await record({ status: 'verified', verified: true, prUrl, finishedAt: new Date(), interruptedAt: null }, 'fix.verified') ? 'verified' : 'pending';
   } catch (error) {
     if (!(error instanceof FixAccessRevoked || error instanceof FixPublicationConflict)) throw error;
-    await record({ status: 'failed', finishedAt: new Date(), interruptedAt: new Date() },
+    await record({ status: 'failed', finishedAt: new Date(), interruptedAt: new Date(),
+      prUrl: error instanceof FixPublicationConflict ? error.prUrl : undefined },
       error instanceof FixAccessRevoked ? 'fix.access-revoked' : 'fix.publication-conflict');
     return error instanceof FixAccessRevoked ? 'forbidden' : 'conflict';
   }

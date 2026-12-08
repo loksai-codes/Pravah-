@@ -33,7 +33,7 @@ export const publication = z.object({
   effort: z.enum(['medium', 'high']).nullable(),
 });
 export function demoToken(secret: string, purpose: 'claim' | 'publish' | 'result', kind: string, id: string) {
-  return createHmac('sha256', secret).update([purpose, kind, id].join(':')).digest('hex');
+  return createHmac('sha256', secret).update(['v2', purpose, kind, id].join(':')).digest('hex');
 }
 
 export function validBearer(header: string | null, secret: string | undefined) {

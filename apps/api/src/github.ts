@@ -94,7 +94,15 @@ export async function canWritePublicRepo(
   return result.success && result.data.user.id === id;
 }
 
-export class FixPublicationConflict extends Error {}
+export class FixPublicationConflict extends Error {
+  constructor(message: string, readonly prUrl?: string) { super(message); }
+}
+
+const pullSnapshot = z.object({
+  html_url: z.string(),
+  head: z.object({ ref: z.string(), sha, repo: z.object({ full_name: fullName }).nullable() }),
+  base: z.object({ ref: z.string(), sha }),
+});
 
 export async function publishFix(client: Octokit, input: {
   fullName: string;
@@ -111,41 +119,58 @@ export async function publishFix(client: Octokit, input: {
   const [owner, repo] = fullName.parse(input.fullName).split('/');
   const branch = z.string().regex(/^pravah\/fix-[a-z0-9-]+$/).parse(input.branch);
   const commit = sha.parse(input.commit);
+  const baseCommit = sha.parse(input.evidenceCommit);
   const evidence = input.file.split('/').map(encodeURIComponent).join('/');
-  const body = [
+  const detail = [
     input.explanation,
     'Finding evidence: [' + evidence + ' line ' + input.line +
-      '](https://github.com/' + input.fullName + '/blob/' + sha.parse(input.evidenceCommit) + '/' + evidence + '#L' + input.line + ').',
-    'Verification passed: typecheck, tests, and privacy re-scan. The target finding closed and no new findings were observed.',
-    'Not legal advice.',
-  ].join('\n\n');
+      '](https://github.com/' + input.fullName + '/blob/' + baseCommit + '/' + evidence + '#L' + input.line + ').',
+  ];
+  const pull = { owner, repo, head: branch, base: input.base, title: 'fix(privacy): address ' + input.checkId };
   const checkName = 'Pravah verifier';
-  const existingChecks = input.publicationId ? await client.checks.listForRef({
+  const publishCheck = () => client.checks.create({
+    owner, repo, name: checkName, head_sha: commit, status: 'completed', conclusion: 'success',
+    external_id: input.publicationId,
+    output: { title: 'Privacy fix verified', summary: 'Typecheck, tests, and privacy re-scan passed on scanned base `' + baseCommit + '`.' },
+  });
+  if (!input.publicationId) {
+    await publishCheck();
+    const { data } = await client.pulls.create({ ...pull, body: [...detail,
+      'Verification passed: typecheck, tests, and privacy re-scan. The target finding closed and no new findings were observed.',
+      'Not legal advice.',
+    ].join('\n\n') });
+    return data.html_url;
+  }
+
+  const { data: pulls } = await client.pulls.list({ owner, repo, state: 'all', head: owner + ':' + branch, base: input.base });
+  const previous = pulls.find((candidate) => candidate.head.ref === branch &&
+    candidate.head.repo?.full_name.toLowerCase() === input.fullName.toLowerCase());
+  let draft = previous && pullSnapshot.parse(previous);
+  if (!draft) {
+    await beforeWrite?.('pull');
+    const { data } = await client.pulls.create({ ...pull, draft: true, body: [...detail,
+      'Review the Pravah verifier check for the commit and scanned base it tested.',
+      'Not legal advice.',
+    ].join('\n\n') });
+    draft = pullSnapshot.parse(data);
+  }
+  const path = 'https://github.com/' + input.fullName.toLowerCase() + '/pull/';
+  const prUrl = draft.html_url.toLowerCase().startsWith(path) && /^[1-9]\d*$/.test(draft.html_url.slice(path.length))
+    ? draft.html_url : undefined;
+  if (!prUrl || draft.head.ref !== branch || draft.head.sha !== commit || draft.head.repo?.full_name.toLowerCase() !== input.fullName.toLowerCase() ||
+      draft.base.sha !== baseCommit || draft.base.ref !== input.base) {
+    throw new FixPublicationConflict('The draft pull request does not match the verified head and base.', prUrl);
+  }
+  const existingChecks = await client.checks.listForRef({
     owner, repo, ref: commit, check_name: checkName, filter: 'all', app_id: Number(githubId.parse(process.env.GITHUB_APP_ID)),
-  }) : null;
-  const published = existingChecks?.data.check_runs.some((run) =>
+  });
+  const published = existingChecks.data.check_runs.some((run) =>
     run.external_id === input.publicationId && run.conclusion === 'success');
   if (!published) {
     await beforeWrite?.('check');
-    await client.checks.create({
-      owner, repo, name: checkName, head_sha: commit, status: 'completed', conclusion: 'success',
-      external_id: input.publicationId,
-      output: { title: 'Privacy fix verified', summary: 'Typecheck, tests, and privacy re-scan passed.' },
-    });
+    await publishCheck();
   }
-  if (input.publicationId) {
-    const { data: pulls } = await client.pulls.list({ owner, repo, state: 'all', head: owner + ':' + branch, base: input.base });
-    const previous = pulls.find((pull) => pull.head.sha === commit && pull.head.repo?.full_name.toLowerCase() === input.fullName.toLowerCase());
-    if (previous) return previous.html_url;
-  }
-  await beforeWrite?.('pull');
-  const { data } = await client.pulls.create({
-    owner, repo, head: branch, base: input.base, title: 'fix(privacy): address ' + input.checkId, body,
-  });
-  if (input.publicationId && (data.head.sha !== commit || data.head.repo?.full_name.toLowerCase() !== input.fullName.toLowerCase())) {
-    throw new FixPublicationConflict('The created pull request has a different head.');
-  }
-  return data.html_url;
+  return prUrl;
 }
 
 export function publishHostedFix(token: string, input: Parameters<typeof publishFix>[1],

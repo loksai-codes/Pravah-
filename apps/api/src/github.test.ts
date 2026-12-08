@@ -52,8 +52,8 @@ it('reuses the matching verifier check and PR after an interrupted result', asyn
   vi.spyOn(client.checks, 'listForRef').mockResolvedValue({ data: {
     check_runs: [{ external_id: publicationId, conclusion: 'success' }],
   } } as Awaited<ReturnType<typeof client.checks.listForRef>>);
-  vi.spyOn(client.pulls, 'list').mockResolvedValue({ data: [{ html_url: prUrl, head: {
-    sha: input.commit, repo: { full_name: input.fullName },
+  vi.spyOn(client.pulls, 'list').mockResolvedValue({ data: [{ html_url: prUrl, base: { sha: input.evidenceCommit, ref: input.base }, head: {
+    sha: input.commit, ref: input.branch, repo: { full_name: input.fullName },
   } }] } as Awaited<ReturnType<typeof client.pulls.list>>);
   const check = vi.spyOn(client.checks, 'create');
   const pull = vi.spyOn(client.pulls, 'create');
@@ -62,16 +62,18 @@ it('reuses the matching verifier check and PR after an interrupted result', asyn
   expect(pull).not.toHaveBeenCalled();
 });
 
-it('flags a conflict when a newly created PR points at a different commit', async () => {
+it.each(['head', 'base'] as const)('leaves a draft without a verifier claim if its %s commit changed', async (changed) => {
   vi.stubEnv('GITHUB_APP_ID', '42');
   const client = new Octokit();
-  vi.spyOn(client.checks, 'listForRef').mockResolvedValue({ data: { check_runs: [] } } as Awaited<ReturnType<typeof client.checks.listForRef>>);
-  vi.spyOn(client.checks, 'create').mockResolvedValue({} as Awaited<ReturnType<typeof client.checks.create>>);
+  const check = vi.spyOn(client.checks, 'create');
   vi.spyOn(client.pulls, 'list').mockResolvedValue({ data: [] } as unknown as Awaited<ReturnType<typeof client.pulls.list>>);
-  vi.spyOn(client.pulls, 'create').mockResolvedValue({ data: { head: {
-    sha: 'c'.repeat(40), repo: { full_name: input.fullName },
-  } } } as Awaited<ReturnType<typeof client.pulls.create>>);
+  const prUrl = 'https://github.com/test/repo/pull/1';
+  const create = vi.spyOn(client.pulls, 'create').mockResolvedValue({ data: { html_url: prUrl, head: {
+    sha: changed === 'head' ? 'c'.repeat(40) : input.commit, ref: input.branch, repo: { full_name: input.fullName },
+  }, base: { sha: changed === 'base' ? 'c'.repeat(40) : input.evidenceCommit, ref: input.base } } } as Awaited<ReturnType<typeof client.pulls.create>>);
   const beforeWrite = vi.fn(async () => {});
-  await expect(publishFix(client, { ...input, publicationId: 'job-id' }, beforeWrite)).rejects.toThrow('different head');
-  expect(beforeWrite.mock.calls).toEqual([['check'], ['pull']]);
+  await expect(publishFix(client, { ...input, publicationId: 'job-id' }, beforeWrite)).rejects.toMatchObject({ prUrl });
+  expect(beforeWrite.mock.calls).toEqual([['pull']]);
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ draft: true, body: expect.not.stringContaining('Verification passed') }));
+  expect(check).not.toHaveBeenCalled();
 });
