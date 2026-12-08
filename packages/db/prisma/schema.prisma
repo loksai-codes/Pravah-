@@ -12,6 +12,7 @@ enum JobStatus {
   running
   verified
   failed
+  interrupted
 }
 
 model User {
@@ -110,6 +111,8 @@ model FixAttempt {
   startedAt  DateTime?
   finishedAt DateTime?
   branch     String?
+  publicationCommit String?
+  publicationBase   String?
   prUrl      String?
   ciStatus   String?
   verified   Boolean   @default(false)

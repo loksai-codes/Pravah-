@@ -45,7 +45,9 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | I | Hosting and processing outside India | The AWS organization policy permits Amplify only in Sydney, so the app and database are hosted in Australia. GitHub-hosted runners process the allowlisted public demo. Indian data residency in Mumbai requires a standalone AWS account and remains on the roadmap. |
 | I | Private database rows exposed | No browser grants. Server verifies row ownership because the relay role bypasses RLS. |
 | I | Secrets in customer code reach a model | Scrub secrets from snippets before any model call |
-| T | Claims are forged or replayed | Separate claim and result tokens, short expiry, atomic status transitions, public-repo check, bounded runtime and payloads |
+| T | Claims are forged or replayed | Separate claim, publication and result tickets, bounded job windows and payloads, atomic claims, an exact public repository check and single reservation per fix attempt |
+| E | A user's cached GitHub role permits a fix after a downgrade | Recheck the user's durable GitHub account ID and current repository role at queueing, before granting a repository-scoped contents token, and before publishing the verifier check or PR. |
+| T | A runner stops during publication | Record the verified commit and a stable branch before granting push access. Recovery checks the branch commit and reuses matching check and PR records. |
 
 ## 3. Prompt injection
 

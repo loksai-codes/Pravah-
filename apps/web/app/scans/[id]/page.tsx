@@ -6,7 +6,7 @@ import { ownedScan } from '../../../lib/scans';
 import { recordId } from '../../../lib/security';
 import { FlowMap } from './map';
 import { RefreshStatus } from './refresh';
-import { displayStatus } from '../../../lib/demo';
+import { displayStatus, hostedJobs } from '../../../lib/demo';
 
 const graph = z.array(z.object({ id: z.string(), label: z.string(), kind: z.enum(['source', 'store', 'sink']) }));
 
@@ -25,7 +25,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
     <h1 className="heading mt-6">{scan.repo.fullName}</h1>
     <p className="mt-2 text-slate-600">Scan status <strong>{status}</strong></p>
     {(active(status) || scan.findings.some(({ fixes }) => fixes[0] && active(displayStatus(fixes[0])))) && <RefreshStatus />}
-    {status === 'failed' && <p className="mt-5">The scan failed. Run a fresh scan from the repository page.</p>}
+    {(status === 'failed' || status === 'interrupted') && <p className="mt-5">Run a fresh scan from the repository page.</p>}
     {status === 'verified' && <>
       <div className="panel my-6 flex flex-wrap items-center justify-between gap-4">
         <div><h2 className="font-semibold">Readiness score</h2>
@@ -51,10 +51,10 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
               <td className="pr-5">{finding.severity}</td>
               <td className="pr-5"><a className="link" href={href}>{finding.file}:{finding.line}</a></td>
               <td>{fix && <p>Fix {fixStatus} {fix.engine && <span>({fix.engine === 'ai' ? 'AI' : 'deterministic'}) </span>}{fix.prUrl && <a className="link" href={fix.prUrl}>View PR</a>}</p>}
-                {scan.repo.canFix && ['PV-01', 'PV-02', 'PV-03', 'PV-04'].includes(finding.checkId) &&
-                  (!fix || fixStatus === 'failed') && <form action="/api/actions" method="post">
+                {(hostedJobs || scan.repo.canFix) && ['PV-01', 'PV-02', 'PV-03', 'PV-04'].includes(finding.checkId) &&
+                  (!fix || fixStatus === 'failed' || fixStatus === 'interrupted') && <form action="/api/actions" method="post">
                     <input type="hidden" name="action" value="fix" /><input type="hidden" name="id" value={finding.id} />
-                    <button className="button">Fix</button>
+                    <button className="button">{fixStatus === 'interrupted' ? 'Recover fix' : 'Fix'}</button>
                   </form>}</td>
             </tr>;
           })}</tbody></table> : <p>No open findings were observed.</p>}

@@ -140,7 +140,7 @@ The keep-alive workflow calls `GET /api/health/db` with `Authorization: Bearer <
 
 ## Logs and rollback
 
-Use sampled logs and short CloudWatch retention. Use GitHub run status and Pravah’s job record for worker diagnosis. Claim tickets expire ten minutes after queueing. The runner has fifteen minutes overall, the fixer has seven minutes, and a result has a 256 KiB body limit. Expired jobs show as failed. If a run stopped after a branch push, review matching PRs and branches before retrying.
+Use sampled logs and short CloudWatch retention. Use GitHub run status and Pravah’s job record for worker diagnosis. Claim tickets expire ten minutes after queueing. The runner has fifteen minutes overall, the fixer has seven minutes, and a result has a 256 KiB body limit. The dashboard shows a job as interrupted when its claim or running window expires. **Recover fix** checks any reserved branch and its recorded commit, reuses an existing verifier check and PR, and completes missing publication steps. A reservation that expires without a branch can be retried. A changed branch requires a fresh scan. GitHub write access is checked at queueing and again at each publication step. The worker needs the web deployment that supports the publication ticket before running hosted fixes.
 
 ```bash
 aws amplifygen3 logs-config edit --app pravah --env production --access-log-cwl-sampling-rate 5

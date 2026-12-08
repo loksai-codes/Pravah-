@@ -14,7 +14,7 @@ export function displayStatus(job: { status: string; createdAt: Date; startedAt:
   if (!hostedJobs) return job.status;
   const expiration = job.status === 'queued' ? job.createdAt.getTime() + claimMs :
     job.status === 'running' && job.startedAt ? job.startedAt.getTime() + runMs : Infinity;
-  return Date.now() >= expiration ? 'failed' : job.status;
+  return Date.now() >= expiration ? 'interrupted' : job.status;
 }
 
 export async function dispatchJob(kind: 'scan' | 'fix', id: string) {
