@@ -63,11 +63,10 @@ The hosted web runtime reads its secrets from Amplify. The GitHub demo environme
 aws amplifygen3 var set GITHUB_APP_PRIVATE_KEY --secret --app pravah --env "$ENV_NAME" < "$PEM_PATH"
 ```
 
-Set the eight ordinary runtime variables. Use the stable HTTPS origin for `SITE_URL`, without a trailing slash or path. Auth.js uses `AUTH_URL` as its canonical origin for OAuth callbacks and redirects. `AUTH_TRUST_HOST=true` enables proxy host and protocol handling behind Amplify. Set `APP_SLUG` to the GitHub App slug, `PRIVACY_EMAIL` to a monitored contact, `CHAI_REPO` and `CHAI_ID` to the allowlisted repository name and numeric ID from section 2, and `WORKFLOW_REPO` to the `OWNER/REPOSITORY` that runs the demo workflow. [Auth.js deployment documentation](https://authjs.dev/getting-started/deployment)
+Set the seven ordinary runtime variables. Use the stable HTTPS origin for `SITE_URL`, without a trailing slash or path. In production, Pravah requires `AUTH_URL`. Auth.js trusts this configured origin and uses it in OAuth callbacks and redirects behind Amplify. `AUTH_TRUST_HOST` may be omitted. Set `APP_SLUG` to the GitHub App slug, `PRIVACY_EMAIL` to a monitored contact, `CHAI_REPO` and `CHAI_ID` to the allowlisted repository name and numeric ID from section 2, and `WORKFLOW_REPO` to the `OWNER/REPOSITORY` that runs the demo workflow. [Auth.js deployment documentation](https://authjs.dev/getting-started/deployment)
 
 ```bash
 aws amplifygen3 var set AUTH_URL "$SITE_URL" --app pravah --env "$ENV_NAME"
-aws amplifygen3 var set AUTH_TRUST_HOST true --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set GITHUB_APP_SLUG "$APP_SLUG" --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set PRAVAH_PRIVACY_EMAIL "$PRIVACY_EMAIL" --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set PRAVAH_JOB_MODE github --app pravah --env "$ENV_NAME"

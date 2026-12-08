@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth';
+import NextAuth, { type NextAuthConfig } from 'next-auth';
 import GitHub from 'next-auth/providers/github';
 import Credentials from 'next-auth/providers/credentials';
 import { getDb } from '@pravah/db';
@@ -26,8 +26,7 @@ const github = () => GitHub({
   },
   profile: (profile) => ({ id: githubId.parse(profile.id) }),
 });
-// Resolve AUTH_URL, AUTH_TRUST_HOST and OAuth credentials in the server runtime.
-export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
+const authConfig = () => ({
   session: { maxAge: 3600 },
   providers: mockAuth ? [
     Credentials({
@@ -63,7 +62,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
       return { expires: session.expires, user: { id: token.sub ?? '' } };
     },
   },
-}));
+} satisfies NextAuthConfig);
+
+const httpsOrigin = z.string().refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && (value === url.origin || value === url.origin + '/');
+});
+
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  // Auth.js uses AUTH_URL as the canonical origin and trusts it automatically.
+  if (process.env.NODE_ENV === 'production' && !httpsOrigin.safeParse(process.env.AUTH_URL).success) {
+    throw new Error('Set AUTH_URL to the canonical HTTPS origin in production.');
+  }
+  return authConfig();
+});
 
 export async function currentUser() {
   const id = (await auth())?.user?.id;
