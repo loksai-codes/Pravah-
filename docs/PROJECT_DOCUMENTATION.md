@@ -206,7 +206,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | Code handling | Demo jobs clone public ChaiCart into ephemeral GitHub-hosted storage and delete the checkout at job end |
 | Data residency | App and database in Sydney, Australia. GitHub-hosted demo processing outside India. Indian data residency in Mumbai requires a standalone AWS account and remains on the roadmap. |
 | Encryption | TLS everywhere; RDS and S3 encrypted with KMS; S3 bucket blocks public access |
-| Secrets | Amplify environment secrets for hosted web runtime and GitHub environment secrets for demo workers. Keep credentials out of env files and logs. |
+| Secrets | Sydney Parameter Store `SecureString` for the hosted GitHub App signing key, Amplify environment secrets for the other hosted web credentials, and GitHub environment secrets for demo workers. Keep credentials out of env files and logs. [Key storage decision](adr/0010-sydney-github-app-key.md) |
 | AWS access | CDK-defined IAM roles with least privilege; GitHub Actions deploy via OIDC; root account with MFA and no access keys |
 | Network | Fargate tasks accept no inbound traffic; API only via API Gateway; webhook signatures verified (HMAC) |
 | App security | Auth.js sessions; CSRF protection; input validation with Zod; rate limits on API Gateway |

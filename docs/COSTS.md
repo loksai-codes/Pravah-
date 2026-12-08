@@ -9,6 +9,7 @@ The judging deployment targets AWS Amplify Gen 3 Basic in Sydney (`ap-southeast-
 | Managed backend | 100 BCU-hours per backend; one BCU maximum | Three scans per user per UTC day; one authenticated database check daily |
 | Managed database storage | 2 GB-months account-wide, with a 1 GiB ceiling per branch | Retain structured metadata; review usage and staging branches |
 | CloudWatch | Separate from Amplify | Sample access logs, keep retention short, and review ingest, archive and query usage |
+| Parameter Store | Standard parameters at standard throughput incur no additional charge | One GitHub App key per environment, encrypted under the AWS-managed key. [Systems Manager pricing](https://aws.amazon.com/systems-manager/pricing/) |
 | GitHub Actions | Standard public runners are included | Public demo only; bounded jobs; no source artifacts |
 | OpenAI | Separate API usage | Dedicated demo project and hard spend limit, limited model access, bounded per-job effort |
 

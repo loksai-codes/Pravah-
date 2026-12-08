@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import { claimMs, runMs } from '@pravah/api';
+import { hostedDemo } from './hosted-demo-config';
 
-export const hostedJobs = process.env.PRAVAH_JOB_MODE === 'github' ||
-  Boolean(process.env.AMPLIFY_ENVIRONMENT_NAME || process.env.AMPLIFY_BACKEND_BRANCH_ARN);
+const amplifyHosted = Boolean(process.env.AMPLIFY_ENVIRONMENT_NAME || process.env.AMPLIFY_BACKEND_BRANCH_ARN);
+export const hostedJobs = amplifyHosted || process.env.PRAVAH_JOB_MODE === 'github';
 
 export function allowedRepo(repo: { fullName: string; githubRepoId: string }) {
+  if (amplifyHosted) {
+    return repo.fullName.toLowerCase() === hostedDemo.repo && repo.githubRepoId === hostedDemo.repoId;
+  }
   const name = z.string().regex(/^[\w-]+\/[\w.-]+$/).safeParse(process.env.PRAVAH_DEMO_REPO);
   const id = z.string().regex(/^[1-9]\d{0,15}$/).safeParse(process.env.PRAVAH_DEMO_REPO_ID);
   return name.success && id.success && repo.fullName.toLowerCase() === name.data.toLowerCase() && repo.githubRepoId === id.data;
@@ -19,7 +23,8 @@ export function displayStatus(job: { status: string; createdAt: Date; startedAt:
 }
 
 export async function dispatchJob(kind: 'scan' | 'fix', id: string) {
-  const workflowRepo = z.string().regex(/^[\w-]+\/[\w.-]+$/).parse(process.env.PRAVAH_WORKFLOW_REPO);
+  const workflowRepo = amplifyHosted ? hostedDemo.workflowRepo :
+    z.string().regex(/^[\w-]+\/[\w.-]+$/).parse(process.env.PRAVAH_WORKFLOW_REPO);
   const token = z.string().min(1).parse(process.env.PRAVAH_DISPATCH_TOKEN);
   const response = await fetch('https://api.github.com/repos/' + workflowRepo + '/actions/workflows/demo-worker.yml/dispatches', {
     method: 'POST',
