@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth';
+import NextAuth, { type NextAuthConfig } from 'next-auth';
 import GitHub from 'next-auth/providers/github';
 import Credentials from 'next-auth/providers/credentials';
 import { getDb } from '@pravah/db';
@@ -9,7 +9,7 @@ import { allowedRepo, hostedJobs } from './demo';
 export const mockAuth = process.env.NODE_ENV === 'development' &&
   Boolean(process.env.PRAVAH_E2E_PASSWORD);
 
-const github = GitHub({
+const github = () => GitHub({
   clientId: process.env.GITHUB_CLIENT_ID,
   clientSecret: process.env.GITHUB_CLIENT_SECRET,
   authorization: { params: { scope: '' } },
@@ -26,7 +26,7 @@ const github = GitHub({
   },
   profile: (profile) => ({ id: githubId.parse(profile.id) }),
 });
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const authConfig = () => ({
   session: { maxAge: 3600 },
   providers: mockAuth ? [
     Credentials({
@@ -37,7 +37,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           { id: '1001' } : null;
       },
     }),
-  ] : [github],
+  ] : [github()],
   callbacks: {
     async jwt({ token, account, user }) {
       if (!account) return token;
@@ -62,6 +62,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return { expires: session.expires, user: { id: token.sub ?? '' } };
     },
   },
+} satisfies NextAuthConfig);
+
+const httpsOrigin = z.string().refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && (value === url.origin || value === url.origin + '/');
+});
+
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  // Auth.js uses AUTH_URL as the canonical origin and trusts it automatically.
+  if (process.env.NODE_ENV === 'production' && !httpsOrigin.safeParse(process.env.AUTH_URL).success) {
+    throw new Error('Set AUTH_URL to the canonical HTTPS origin in production.');
+  }
+  return authConfig();
 });
 
 export async function currentUser() {
