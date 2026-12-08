@@ -5,9 +5,9 @@
 | **date** | 2026-12-05 |
 | **stage** | Package |
 | **task** | Initialize the local repository and commit README.md. |
-| **tool used** | Codex desktop and Git |
-| **model** | unknown (exact model identifier unavailable) |
-| **effort** | unknown (session setting unavailable) |
+| **tool used** | Codex app and Git |
+| **model** | `gpt-6.2-sol` |
+| **effort** | low |
 | **why this model / effort** | The session supplied both settings. The task needed only local Git operations. |
 | **prompt** | Create the initial commit using the supplied Git commands. |
 | **outcome** | Created the README-only root commit on `chore/initial-commit`. |

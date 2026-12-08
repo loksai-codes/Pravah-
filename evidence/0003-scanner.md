@@ -5,9 +5,9 @@
 | **date** | 2026-12-05 |
 | **stage** | Build |
 | **task** | Build the ts-morph scanner and Commander CLI for TypeScript, Next.js, Express and Prisma repositories. |
-| **tool used** | Codex desktop app, PowerShell, pnpm, Turborepo, Vitest and the compiled Node.js CLI |
-| **model** | unknown (exact model identifier unavailable) |
-| **effort** | unknown (session setting unavailable) |
+| **tool used** | Codex app, PowerShell, pnpm, Turborepo, Vitest and the compiled Node.js CLI |
+| **model** | `gpt-6.2-sol` |
+| **effort** | low |
 | **why this model / effort** | Model and effort settings were unavailable. The task involved implementing several extractors and verifying them against a real fixture. |
 | **prompt** | Build a raw-fact inventory with source evidence, adopt ts-morph, and prove extraction against ChaiCart in under ten seconds. Wait for approval before committing. |
 | **outcome** | Frozen install, root build, lint, typecheck and Vitest passed. Seven scanner tests passed. The final ChaiCart integration scan took 3.28 seconds. The compiled CLI took 9.76 seconds and wrote three models, two server actions, three writes, two sinks and zero diagnostics. |

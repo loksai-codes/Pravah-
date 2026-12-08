@@ -5,9 +5,9 @@
 | **date** | 2026-12-05 |
 | **stage** | Build |
 | **task** | Scaffold the Pravah workspace and implement the standalone ChaiCart scanner fixture. |
-| **tool used** | Codex desktop app, PowerShell, pnpm, Turborepo, Vitest, Prisma and Node.js HTTP smoke checks |
-| **model** | |
-| **effort** | |
+| **tool used** | Codex app, PowerShell, pnpm, Turborepo, Vitest, Prisma and Node.js HTTP smoke checks |
+| **model** | `gpt-6.2-sol` |
+| **effort** | low |
 | **why this model / effort** | User to record the selection rationale. |
 | **prompt** | Milestone 1 requested a strict TypeScript workspace, CI, and a standalone SQLite tea store with synthetic seed data and eight deliberate privacy gaps. |
 | **outcome** | Both frozen installs passed independently. Root build, lint, typecheck and Vitest passed, and the dashboard returned HTTP 200 in development. ChaiCart passed typecheck and source lint, started via pnpm dev, and passed HTTP checks for signup, checkout, totals, anonymous access and session isolation. Seeding twice produced one fixture order. Checkout logs contained only synthetic test values. |

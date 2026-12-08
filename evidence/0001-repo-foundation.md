@@ -5,9 +5,9 @@
 | **date** | 2026-12-05 |
 | **stage** | Specify / Plan |
 | **task** | Reconcile the repository documentation, agent instructions, skills, hygiene files, and Evidence Pack with the project source and maintainer decisions. |
-| **tool used** | Codex desktop |
-| **model** | <EXACT MODEL> |
-| **effort** | <REASONING EFFORT> |
+| **tool used** | Codex app |
+| **model** | `gpt-6.2-sol` |
+| **effort** | low |
 | **why this model / effort** | The task required cross-document consistency and review of GitHub permission boundaries. |
 | **prompt** | Prepare the documentation-only foundation after plan approval, apply the maintainer's precision and GitHub App decisions, and verify the files before requesting commit approval. |
 | **outcome** | Recorded the GitHub App decision and both precision thresholds. Mermaid parsed all five diagrams, and all 153 local Markdown links and anchors resolved. |

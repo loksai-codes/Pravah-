@@ -1,7 +1,7 @@
 # AGENTS.md — rules for Codex in the Pravah repo
 
 Pravah (प्रवाह, "flow") is an AI privacy engineer for Indian startups.
-It scans a GitHub repo, maps how personal data flows (sources → stores → sinks), runs eight DPDP-related checks (PV-01..PV-08), opens tested fix PRs, verifies them, and guards new PRs.
+It scans supported TypeScript code, maps personal data flows (sources → stores → sinks), runs eight DPDP-related checks (PV-01..PV-08) and verifies four supported deterministic fixes. Hosted publication is scoped to public ChaiCart. The PR guardrail is planned for Milestone 7.
 It produces engineering readiness evidence. It never gives legal advice or certification.
 
 Source of truth: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md). If anything here conflicts with it, the project doc wins.
@@ -21,7 +21,7 @@ Source of truth: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md).
 | `packages/verifier` | Local typecheck, tests and re-scan; CI gate for hosted PRs |
 | `packages/db` | Prisma schema and migrations |
 | `worker/` | Fargate container entrypoint (Dockerfile) |
-| `action/` | Pravah PR guardrail GitHub Action |
+| `action/` | Placeholder for the Milestone 7 PR guardrail GitHub Action |
 | `infra/` | AWS CDK stacks (TypeScript) |
 | `benchmark/` | Labelled OSS repos + scoring script |
 | `demo/chaicart/` | Deliberately vulnerable demo store |
@@ -38,7 +38,7 @@ Use Node.js 20.19+ and the pnpm version pinned in the root package manifest.
 | Install | `pnpm install --frozen-lockfile` | Available |
 | Build | `pnpm build` | Available |
 | Test (unit) | `pnpm test` (Vitest) | Available |
-| Test (E2E) | `pnpm --filter web exec playwright test` | TODO |
+| Test (E2E) | `pnpm --filter @pravah/web exec playwright test` | Seeded PostgreSQL and Chromium required |
 | Lint | `pnpm lint` | Available |
 | Typecheck | `pnpm typecheck` | Available |
 | Dev | `pnpm dev` | Dashboard scaffold |

@@ -5,9 +5,9 @@
 | **date** | 2026-12-05 |
 | **stage** | Build |
 | **task** | Implement local PV-01 through PV-04 fix agents, deterministic verification, audit records and the ChaiCart demo runner. |
-| **tool used** | Codex desktop app, installed Codex CLI help and sandbox probe, Git, PowerShell, pnpm, TypeScript and Vitest |
-| **model** | unknown (exact implementation session identifier unavailable) |
-| **effort** | unknown (implementation session setting unavailable) |
+| **tool used** | Codex app, installed Codex CLI help and sandbox probe, Git, PowerShell, pnpm, TypeScript and Vitest |
+| **model** | `gpt-6.2-sol` |
+| **effort** | low |
 | **why this model / effort** | Agent configuration uses medium effort for local logging redaction. PV-02 and PV-03 use high effort because both change authenticated, ownership-sensitive data access and erasure can be irreversible. PV-04 uses high effort because it changes collection behavior, Prisma relations and a migration while preserving existing user records. |
 | **prompt** | Build `pravah fix` for four auto-fixable checks, with sandboxed Codex, budgets, local Git worktrees, deterministic verification, JSONL audit records and a manual demo. Await approval before committing. |
 | **outcome** | Frozen offline install, root build, lint, typecheck and all 49 tests passed. Demo script lint and strict typecheck passed. Real-Git integration tests with mocked Codex retained a verified branch, discarded a failed branch, preserved a caller's pending edits, and wrote audit records. A model-free demo smoke test printed before and after readiness and logged all four attempts. |

@@ -5,9 +5,9 @@
 | **date** | 2026-12-05 |
 | **stage** | Build |
 | **task** | Implement the deterministic classifier, optional structured-output ambiguity resolver, flow graph, eight evaluators, reporting and check CLI. |
-| **tool used** | Codex desktop app, PowerShell, pnpm, Turborepo, Vitest and the compiled Node.js CLI |
-| **model** | unknown (exact identifier unavailable) |
-| **effort** | unknown (session setting unavailable) |
+| **tool used** | Codex app, PowerShell, pnpm, Turborepo, Vitest and the compiled Node.js CLI |
+| **model** | `gpt-6.2-sol` |
+| **effort** | low |
 | **why this model / effort** | Model and effort settings were unavailable. The task required integrating the scanner, classifier, graph and checks, then verifying the evidence on positive and negative fixtures. |
 | **prompt** | Implement `pravah check` with offline defaults, optional sanitized OpenAI classification, PV-01 through PV-08 and JSON, Markdown and HTML reports. Include fixture and classifier tests. |
 | **outcome** | The frozen install and workspace build, lint, typecheck and test passed. Vitest passed 37 tests, including 24 classifier tests and five check/report tests. The compiled CLI produced each report format for ChaiCart with eight distinct findings and 0/8 checks closed. The fixed fixture produced zero findings and closed 8/8 checks. |

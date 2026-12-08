@@ -21,7 +21,7 @@ Pravah reads repository contents, publishes tested fix branches, opens pull requ
 
 ## Decision outcome
 
-Use option 2. Grant `contents: read & write`, `pull_requests: write`, and `checks: write`. Pravah uses contents write only for pushes to `pravah/fix-*` branches. A repository ruleset blocks pushes to the default branch, and branch protection requires review before merge. A human merges the PR.
+Use option 2. Grant `contents: read & write`, `pull_requests: write`, and `checks: write`. Pravah uses contents write only for pushes to `pravah/fix-*` branches. The intended repository settings block default-branch pushes and require human review before merge. Enforcement is tracked in the evaluation. [Evaluation](../EVALUATION.md#resolved)
 
 ### Consequences
 
