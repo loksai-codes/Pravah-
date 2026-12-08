@@ -19,7 +19,7 @@ Closes #
 - [ ] This PR does not add new personal-data fields, sinks or third-party calls. *Or:* it does, and they are described below.
 - [ ] No personal data or secrets are logged.
 - [ ] No customer code is stored beyond short evidence snippets.
-- [ ] Data stays in ap-south-1.
+- [ ] Data locations match the deployment and threat model.
 
 <!-- Describe any new personal-data flows here. -->
 

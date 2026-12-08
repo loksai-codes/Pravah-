@@ -1,13 +1,13 @@
 # Deploy Pravah on AWS Amplify Gen 3
 
-Run these steps yourself after Milestone 6 is approved and merged into `main`. The worker workflow must already exist on the default branch. The dashboard uses AWS Amplify Basic in Mumbai. GitHub-hosted workers handle public demo source outside India.
+Run these steps after the deployment changes merge into `main`. The worker workflow must already exist on the default branch. AWS Amplify Basic hosts the dashboard and PostgreSQL in Sydney, Australia (`ap-southeast-2`), the only region the account's organization policy permits for Amplify. GitHub-hosted workers handle public demo source outside India. [Region decision](adr/0009-sydney-region-due-to-org-policy.md)
 
 ## 1. Preflight
 
 Use Bash, Node.js 22.12 or later, the pnpm version pinned at the workspace root, Docker, and a current [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) that recognizes `amplifygen3`. The Gen 3 reference is available for AWS CLI 2.43.2. If the CLI returns `invalid choice`, update it before continuing. Confirm the selected AWS account uses the **Basic** plan in the Amplify console. The account-wide quotas include your other apps. [Gen 3 CLI reference](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/)
 
 ```bash
-export AWS_REGION=ap-south-1 AWS_DEFAULT_REGION=ap-south-1
+export AWS_REGION=ap-southeast-2 AWS_DEFAULT_REGION=ap-southeast-2
 aws amplifygen3 app list
 pnpm install --frozen-lockfile
 pnpm build
@@ -28,13 +28,17 @@ Run commands from the repository root unless indicated. If an app named `pravah`
 
 ## 3. Bootstrap staging and set secrets
 
-Create the app and stage its first SQL migration with the documented monorepo deploy. Save the **Visit** URL from the CLI. The bootstrap landing page may be public while sign-in and job operations are still being configured.
+Run the monorepo deploy from the repository root. `--filter apps/web` selects `apps/web/amplify.jsonc` and the web build directory. This app's deployment reads `migrations/` relative to the uploaded repository root. Use `<14-digit UTC timestamp>_<description>.sql` filenames and keep the `backend` block in the web config. Save the **Visit** URL from the CLI. The bootstrap landing page may be public while sign-in and job operations are still being configured. [Deploy CLI](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/deploy.html) · [Deployment metadata](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3-api/get-deployment.html)
 
 ```bash
-aws amplifygen3 deploy --filter apps/web --env preview
+aws amplifygen3 deploy --app pravah --filter apps/web --env preview
 aws amplifygen3 migration list --app pravah --env preview
 aws amplifygen3 db lint --app pravah --env preview
 ```
+
+After every deploy, run `migration list` from the repository root for the deployed environment. The baseline `20261205000000_pravah`, `20261205000200_fix_engine`, and any later migrations in the checkout must show as applied, with zero pending. If the baseline is missing or the output shows zero applied, inspect the deployment's migration step before continuing. [Migration list CLI](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/migration/list.html)
+
+When changing the Prisma schema, add matching forward migrations to `packages/db/prisma/migrations/` and `migrations/`. CI runs `pnpm --filter @pravah/db check:migrations` and compares each history with `schema.prisma`. To run it locally, set `PRAVAH_MIGRATION_SHADOW_URL` to a disposable PostgreSQL database on a test server with the `anon`, `authenticated`, and `service_role` roles. Prisma resets the shadow database during the check.
 
 For each environment, set the following values at the hidden CLI prompts. Use `preview` here first and repeat with `production` before the production release. For a multiline private key, pipe the original PEM file from outside the repo, or paste a single line with escaped newlines. The Gen 3 secret command defaults to the application scope, which is available to trusted builds and server runtime.
 
@@ -82,7 +86,8 @@ Set the matching GitHub demo environment variable `PRAVAH_SITE_URL` to this exac
 Repeat the staging deployment for these values to take effect. Use the stable environment URL for OAuth and the worker. Individual PR preview URLs are for UI review and are not registered for OAuth or job callbacks.
 
 ```bash
-aws amplifygen3 deploy --filter apps/web --env preview
+aws amplifygen3 deploy --app pravah --filter apps/web --env preview
+aws amplifygen3 migration list --app pravah --env preview
 ```
 
 ## 4. Enable CI and publish production
@@ -105,7 +110,7 @@ aws amplifygen3 deployment promote --app pravah --env preview --id "$PREVIEW_DEP
 After staging passes, perform the initial production release to obtain its exact public URL. Repeat the secret, runtime variable, GitHub App, and GitHub environment steps from section 3 for `production`, then redeploy production so the configuration applies.
 
 ```bash
-aws amplifygen3 deploy --filter apps/web --env production
+aws amplifygen3 deploy --app pravah --filter apps/web --env production
 aws amplifygen3 migration list --app pravah --env production
 aws amplifygen3 db lint --app pravah --env production
 ```

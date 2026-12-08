@@ -25,11 +25,15 @@ jobs:
       - name: Package the Amplify deployment
         working-directory: apps/web
         run: npx --yes @aws-amplifygen3/adapter-nextjs@1.1.0
-      - name: Run seeded browser smoke test
+      - name: Check migration drift and run seeded browser smoke test
         run: |
           export PRAVAH_POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           export DATABASE_URL="postgresql://pravah:$PRAVAH_POSTGRES_PASSWORD@127.0.0.1:5432/pravah"
           docker compose up -d --wait
+          docker compose exec -T postgres psql -U pravah -d pravah -v ON_ERROR_STOP=1 \
+            -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;' \
+            -c 'CREATE DATABASE pravah_migration_shadow;'
+          PRAVAH_MIGRATION_SHADOW_URL="${DATABASE_URL%/*}/pravah_migration_shadow" pnpm --filter @pravah/db check:migrations
           pnpm --filter @pravah/db migrate
           pnpm --filter @pravah/db seed
           pnpm --filter @pravah/web exec playwright install --with-deps chromium

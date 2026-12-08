@@ -1,6 +1,6 @@
 # Milestone 6 costs
 
-The judging deployment targets AWS Amplify Gen 3 Basic in Mumbai. The plan is USD 0 with no chargeable Basic overage. Reaching a limit can pause compute, block deploys, or stop serving the dashboard. [Amplify pricing](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
+The judging deployment targets AWS Amplify Gen 3 Basic in Sydney (`ap-southeast-2`). The plan is USD 0 with no chargeable Basic overage. Reaching a limit can pause compute, block deploys, or stop serving the dashboard. [Amplify pricing](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
 
 | Meter | Monthly Basic allowance | How we control usage |
 | --- | --- | --- |

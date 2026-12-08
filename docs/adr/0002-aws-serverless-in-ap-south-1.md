@@ -1,6 +1,6 @@
 # ADR 0002: AWS serverless architecture in ap-south-1
 
-For the Milestone 6 competition deployment, see [ADR 0005](0005-amplify-gen3-hosting-and-data.md) and [ADR 0006](0006-demo-runner-and-residency.md). The architecture below remains a private-workload roadmap.
+For the Milestone 6 competition deployment, see [ADR 0005](0005-amplify-gen3-hosting-and-data.md) and [ADR 0006](0006-demo-runner-and-residency.md). The architecture below remains a private-workload roadmap. See [ADR 0009](0009-sydney-region-due-to-org-policy.md) for the current Sydney deployment and the Mumbai prerequisite.
 
 - **Status:** Accepted
 - **Date:** 2026-12-05
@@ -34,7 +34,7 @@ Chosen option: **option 1**. Option 2 is the documented fallback if time is shor
 
 - Good: almost nothing is billed when idle. Fargate bills per vCPU-second only while a job runs.
 - Good: Fargate removes the 15-minute limit for scans and fix agents.
-- Good: a single region (ap-south-1) with no cross-region replication keeps data in India.
+- Goal: host future private workloads in Mumbai with no cross-region replication.
 - Good: CDK + OIDC means no long-lived AWS keys.
 - Bad: RDS (db.t4g.micro, single-AZ) is the largest fixed cost. Stop it on days you don't work.
 - Bad: single-AZ RDS has no high availability. That is acceptable for the MVP.
