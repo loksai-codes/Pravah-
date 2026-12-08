@@ -9,7 +9,7 @@ import { allowedRepo, hostedJobs } from './demo';
 export const mockAuth = process.env.NODE_ENV === 'development' &&
   Boolean(process.env.PRAVAH_E2E_PASSWORD);
 
-const github = GitHub({
+const github = () => GitHub({
   clientId: process.env.GITHUB_CLIENT_ID,
   clientSecret: process.env.GITHUB_CLIENT_SECRET,
   authorization: { params: { scope: '' } },
@@ -26,7 +26,8 @@ const github = GitHub({
   },
   profile: (profile) => ({ id: githubId.parse(profile.id) }),
 });
-export const { handlers, auth, signIn, signOut } = NextAuth({
+// Resolve AUTH_URL, AUTH_TRUST_HOST and OAuth credentials in the server runtime.
+export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
   session: { maxAge: 3600 },
   providers: mockAuth ? [
     Credentials({
@@ -37,7 +38,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           { id: '1001' } : null;
       },
     }),
-  ] : [github],
+  ] : [github()],
   callbacks: {
     async jwt({ token, account, user }) {
       if (!account) return token;
@@ -62,7 +63,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return { expires: session.expires, user: { id: token.sub ?? '' } };
     },
   },
-});
+}));
 
 export async function currentUser() {
   const id = (await auth())?.user?.id;

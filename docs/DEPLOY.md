@@ -40,7 +40,9 @@ After every deploy, run `migration list` from the repository root for the deploy
 
 When changing the Prisma schema, add matching forward migrations to `packages/db/prisma/migrations/` and `migrations/`. CI runs `pnpm --filter @pravah/db check:migrations` and compares each history with `schema.prisma`. To run it locally, set `PRAVAH_MIGRATION_SHADOW_URL` to a disposable PostgreSQL database on a test server with the `anon`, `authenticated`, and `service_role` roles. Prisma resets the shadow database during the check.
 
-For each environment, set the following values at the hidden CLI prompts. Use `preview` here first and repeat with `production` before the production release. For a multiline private key, pipe the original PEM file from outside the repo, or paste a single line with escaped newlines. The Gen 3 secret command defaults to the application scope, which is available to trusted builds and server runtime.
+For each environment, set the nine application secrets below at the hidden CLI prompts. Use `preview` first and repeat with `production` before the production release. The GitHub App supplies `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Set `GITHUB_WEBHOOK_SECRET` to the value configured on that App. Generate an independent `AUTH_SECRET` of at least 32 random bytes for Auth.js sessions. Use the workflow dispatch token for `PRAVAH_DISPATCH_TOKEN`, the matching demo worker secret for `PRAVAH_WORKER_SECRET`, and the matching judging health secret for `PRAVAH_HEALTH_SECRET`.
+
+Use the application scope, which makes the values available to trusted builds and the Next.js server runtime. For a multiline private key, pipe the original PEM file from outside the repo, or paste a single line with escaped newlines.
 
 ```bash
 ENV_NAME=preview
@@ -61,10 +63,11 @@ The hosted web runtime reads its secrets from Amplify. The GitHub demo environme
 aws amplifygen3 var set GITHUB_APP_PRIVATE_KEY --secret --app pravah --env "$ENV_NAME" < "$PEM_PATH"
 ```
 
-Set the ordinary runtime variables. Fill the shell variables with verified URLs and IDs first.
+Set the eight ordinary runtime variables. Use the stable HTTPS origin for `SITE_URL`, without a trailing slash or path. Auth.js uses `AUTH_URL` as its canonical origin for OAuth callbacks and redirects. `AUTH_TRUST_HOST=true` enables proxy host and protocol handling behind Amplify. Set `APP_SLUG` to the GitHub App slug, `PRIVACY_EMAIL` to a monitored contact, `CHAI_REPO` and `CHAI_ID` to the allowlisted repository name and numeric ID from section 2, and `WORKFLOW_REPO` to the `OWNER/REPOSITORY` that runs the demo workflow. [Auth.js deployment documentation](https://authjs.dev/getting-started/deployment)
 
 ```bash
 aws amplifygen3 var set AUTH_URL "$SITE_URL" --app pravah --env "$ENV_NAME"
+aws amplifygen3 var set AUTH_TRUST_HOST true --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set GITHUB_APP_SLUG "$APP_SLUG" --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set PRAVAH_PRIVACY_EMAIL "$PRIVACY_EMAIL" --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set PRAVAH_JOB_MODE github --app pravah --env "$ENV_NAME"
@@ -72,6 +75,8 @@ aws amplifygen3 var set PRAVAH_DEMO_REPO "$CHAI_REPO" --app pravah --env "$ENV_N
 aws amplifygen3 var set PRAVAH_DEMO_REPO_ID "$CHAI_ID" --app pravah --env "$ENV_NAME"
 aws amplifygen3 var set PRAVAH_WORKFLOW_REPO "$WORKFLOW_REPO" --app pravah --env "$ENV_NAME"
 ```
+
+Amplify supplies `AMPLIFY_BACKEND_BRANCH_ARN` and `AMPLIFY_ENVIRONMENT_NAME` automatically. The deployed app uses Amplify’s PostgreSQL connector. `DATABASE_URL` is only for local Prisma workflows.
 
 Set the matching GitHub demo environment variable `PRAVAH_SITE_URL` to this exact origin and `PRAVAH_WORKER_SECRET` to the same environment-specific secret. In that environment’s GitHub App registration, set:
 
@@ -120,6 +125,7 @@ aws amplifygen3 db lint --app pravah --env production
 Run this before judging starts after Jan 15, then recheck during the judging window.
 
 - [ ] Open the public production URL in a signed-out browser. Confirm the landing page and privacy page load and production is on the intended deployment.
+- [ ] Request `GET /health` without credentials. Expect an empty `204` for web liveness even when PostgreSQL is unavailable.
 - [ ] In GitHub’s `pravah-judging` environment set `PRAVAH_SITE_URL` and the matching production `PRAVAH_HEALTH_SECRET`. Run the **Judging database health** workflow manually. Confirm success and check that the daily 03:23 UTC schedule remains enabled. GitHub can delay scheduled jobs and disables schedules on inactive public repositories after 60 days.
 - [ ] Check Amplify Usage in the console for shared build/runtime compute, delivery, backend compute, and storage headroom. Check the separate CloudWatch allowance. If optional AI mode is enabled, check OpenAI demo project usage. If the database paused from inactivity, resume it and repeat the health check.
 - [ ] Sign in with a GitHub user who has push access to public ChaiCart. Connect it, run a scan, inspect the map and reports, trigger Fix, and verify the PR and check run on GitHub. Confirm the webhook has a successful recent delivery. Confirm a non-allowlisted repo cannot run a hosted job.
@@ -130,6 +136,8 @@ aws amplifygen3 app get --app pravah
 aws amplifygen3 deployment list --app pravah --env production
 aws amplifygen3 backend resume --app pravah # only if inactive and paused
 ```
+
+The keep-alive workflow calls `GET /api/health/db` with `Authorization: Bearer <PRAVAH_HEALTH_SECRET>`. The route returns an empty `204` when PostgreSQL answers `SELECT 1`, `401` for missing or invalid credentials, and `503` if the query fails. Both health routes send `Cache-Control: no-store`.
 
 ## Logs and rollback
 
