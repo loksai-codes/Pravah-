@@ -23,3 +23,5 @@
 - Production and the default local engine require no model credentials. Hosted AI fixes require explicit preview configuration.
 - **Tested, not implemented.** OpenRouter's `particle-ai/particle-1:free` completed an inference turn and failed the exact-file assertion. Ollama was unavailable on the test machine, so its inference smoke test remained unrun.
 - The demo workflow passed YAML parsing and Bash syntax validation. The generated consent SQL preserved an existing SQLite order and cascaded consent on account erasure. Verification used local fixtures, a disposable PostgreSQL instance, and the Windows Codex sandbox.
+
+**Effort raised after failure.** The maintainer recorded an effort raise after the verifier falsely reported success without running the target commands. The corrective session recorded high effort. Earlier effort was not recorded.

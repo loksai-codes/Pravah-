@@ -18,3 +18,5 @@
 ## Notes
 
 The AWS CLI’s migration listing compares local filenames with the deployed migration record. Both local histories were replayed on disposable PostgreSQL 18 and compared with `schema.prisma`. CI runs the same drift check against its PostgreSQL 16 service. Applying the migrations in Sydney remains part of the maintainer’s redeploy. [AWS CLI migration source](https://github.com/aws/aws-cli/blob/2.43.3/awscli/customizations/amplifygen3/migration_core.py) · [Deploy runbook](../docs/DEPLOY.md) · [Region ADR](../docs/adr/0009-sydney-region-due-to-org-policy.md)
+
+**Effort raised after failure.** The maintainer recorded an effort raise when migration discovery needed a second attempt. The corrective session recorded medium effort. Earlier effort was not recorded.

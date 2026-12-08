@@ -39,11 +39,11 @@ Include at least one task where effort was **lowered** to save time and one wher
 - Scan under 2 minutes for a 50k-line repo
 - An Evidence Pack entry for every Codex task
 
-## CI/CD pipeline
+## Current CI and automation
 
-1. **On every PR:** lint, typecheck, unit tests, scanner extractor tests, Pravah guardrail on its own code, Codex review comment.
-2. **On merge to `main`:** build the worker image → push to ECR → `cdk deploy` to staging via OIDC → Playwright smoke tests.
-3. **On tag `v*`:** deploy to production; Amplify builds the web app.
+GitHub CI runs on pull requests and pushes to `main`. It installs locked dependencies, runs lint, build, typecheck and unit tests, packages the Amplify app, and checks migration drift and the seeded Playwright flow. The judging health workflow runs an authenticated database probe on a schedule. Deployments are manual under the current Amplify configuration. [Deployment runbook](DEPLOY.md)
+
+The PR guardrail Action is planned for **Milestone 7**. Nightly re-scans, automated Codex review comments and release automation remain planned.
 
 ## After the MVP (out of scope for now)
 

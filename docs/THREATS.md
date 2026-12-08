@@ -35,7 +35,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | S | Forged webhook triggers scans or fixes | Verify the HMAC signature on every webhook; reject unsigned requests |
 | I | GitHub App key leaks from config or logs | Amplify environment secrets; never in source, browser bundles or logs |
 | E | Installation token used beyond one repo | Short-lived tokens scoped to one repo. App permissions are `contents: read & write`, `pull_requests: write`, and `checks: write`. |
-| T / E | A compromised token or fix job uses contents write to modify branches | Fix jobs use contents write only for `pravah/fix-*` pushes. A repository ruleset blocks default-branch pushes, and branch protection requires review before a human merges. Contents write can still affect other unprotected branches if a token is misused. [ADR 0003](adr/0003-github-app-permissions.md) |
+| T / E | A compromised token or fix job uses contents write to modify branches | Fix jobs use contents write only for `pravah/fix-*` pushes. Contents write can still affect other unprotected branches if a token is misused. Repository approval and required-check enforcement are open. [ADR 0003](adr/0003-github-app-permissions.md) · [Evaluation](EVALUATION.md#resolved) |
 
 ## 2. Customer code
 
@@ -89,7 +89,7 @@ The production engine performs local deterministic transforms and makes no model
 | Access and erasure | Export and erase option for Pravah accounts |
 | Rights requests | Handled within 90 days |
 | Breach intimation | A breach runbook (Pravah's own, see PV-08) |
-| Dogfooding | Run Pravah on its own repo; its guardrail runs on every PR |
+| Dogfooding | The PR guardrail is planned for Milestone 7. |
 | Honesty | Every report states which checks ran and on which files |
 
 The legal mapping above needs lawyer review. See [CHECKS.md](CHECKS.md).

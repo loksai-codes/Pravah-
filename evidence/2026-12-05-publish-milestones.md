@@ -5,9 +5,9 @@
 | **date** | 2026-12-05 |
 | **stage** | Package |
 | **task** | Commit the scanner and publish both approved milestone branches. |
-| **tool used** | Codex desktop and Git |
-| **model** | unknown (exact identifier unavailable) |
-| **effort** | unknown (session setting unavailable) |
+| **tool used** | Codex app and Git |
+| **model** | `gpt-6.2-sol` |
+| **effort** | low |
 | **why this model / effort** | Routine Git packaging and verification. |
 | **prompt** | Commit and push both milestones to the configured GitHub repository. |
 | **outcome** | GitHub accepted both branches in one atomic push and set upstream tracking. |

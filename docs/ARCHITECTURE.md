@@ -16,8 +16,9 @@ flowchart LR
     web --> db
   end
   web -->|Dispatch by job ID| worker["GitHub Actions · outside India"]
-  worker -->|Authenticated claim and result| web
-  worker -->|Clone, branch, PR and check| github
+  worker -->|Versioned claim, publication grant and result| web
+  worker -->|Clone and push reserved branch| github
+  web -->|Verify draft commits and publish check| github
   worker -.->|Optional AI mode only| model[OpenAI]
 ```
 
@@ -27,9 +28,9 @@ The fixer matches PV-01 through PV-04 findings against supported logger calls, c
 
 The managed database connection is server-only and uses renewable relay credentials through Prisma's PostgreSQL adapter. Browser roles have no application-table grants. The relay's admin role bypasses RLS, so the server checks row ownership before reads and mutations. Amplify applies SQL from the repository-root `migrations/` directory during deployment. Docker Compose and Prisma Migrate provide the local equivalent.
 
-## Guardrail flow
+## Guardrail flow (planned for Milestone 7)
 
-A PR on a customer repo runs the `action/` GitHub Action. It scans the diff deterministically, posts a privacy diff, and fails when new personal data reaches a sink with no classification or protection. A small model is used only to explain a failure.
+The proposed `action/` implementation will scan a PR diff deterministically, post a privacy diff and fail on newly unprotected flows. The current directory is a placeholder.
 
 ## Nightly re-scan (Automate stage)
 

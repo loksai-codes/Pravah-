@@ -1,0 +1,6 @@
+Before: 0.0% (0/8)
+PV-01: Typecheck and tests passed, the target finding closed, and no new findings were observed.
+PV-02: Typecheck and tests passed, the target finding closed, and no new findings were observed.
+PV-03: Typecheck and tests passed, the target finding closed, and no new findings were observed.
+PV-04: Typecheck and tests passed, the target finding closed, and no new findings were observed.
+After: 50.0% (4/8)
