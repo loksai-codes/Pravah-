@@ -11,8 +11,8 @@
 | **why this model / effort** | The fix needed version-specific AWS CLI and deployment evidence plus a PostgreSQL replay of both migration histories. The requested medium effort covered that work. |
 | **prompt** | Fix the empty preview database by making the Milestone 6 SQL discoverable, verify schema parity, document the organization’s Sydney-only Amplify policy and Mumbai roadmap, then pause for commit approval. |
 | **outcome** | Sydney deployment `81lzs2ojh4` recorded `migrations` as its source-relative directory and applied zero files. After moving both files without SQL edits, a read-only `migration list` showed both as pending. Build, lint, typecheck, unit tests, the seeded Playwright smoke test, and both PostgreSQL schema comparisons passed. A temporary schema drift probe failed with exit code 2 as expected. |
-| **retries** | Five verification retries. The read-only AWS commands needed the signed-in user context, the local PostgreSQL launcher needed a token outside the sandbox, Corepack needed access to its cache, Turbo needed the pinned pnpm shim ahead of the globally installed pnpm, and ESLint required explicit Node imports in the new script. |
-| **PR / commit** | `1fc35bd389121a69cabeaddd0caaa18697f8ef52` on `codex/amplify-migrations-sydney`. |
+| **retries** | The read-only AWS commands needed the signed-in user context, the local PostgreSQL launcher needed a token outside the sandbox, Corepack needed access to its cache, Turbo needed the pinned pnpm shim ahead of the globally installed pnpm, and ESLint required explicit Node imports. The first PR CI run exposed a Prisma Client generation race on a clean checkout. CI now runs the build before typechecking. |
+| **PR / commit** | [PR #5](https://github.com/loksai-codes/Pravah-/pull/5), starting with `1fc35bd389121a69cabeaddd0caaa18697f8ef52`. |
 | **time spent** | Approximately 15 minutes elapsed. Maintainer time was not tracked. |
 
 ## Notes

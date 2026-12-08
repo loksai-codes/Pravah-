@@ -19,9 +19,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
       - name: Package the Amplify deployment
         working-directory: apps/web
         run: npx --yes @aws-amplifygen3/adapter-nextjs@1.1.0
