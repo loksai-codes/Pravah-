@@ -1,8 +1,10 @@
 import { getDb } from '@pravah/db';
+import { claimMs, runMs } from '@pravah/api';
 import { z } from 'zod';
 import { currentUser } from '../../../lib/auth';
 import { allowRequest, origin, recordId } from '../../../lib/security';
 import { allowedRepo, dispatchJob, displayStatus, hostedJobs } from '../../../lib/demo';
+import { finishHostedFix, refreshFixAccess } from '../../../lib/hosted-fixes';
 
 const form = z.discriminatedUnion('action', [
   z.object({ action: z.literal('scan'), id: recordId }),
@@ -48,6 +50,8 @@ export async function POST(request: Request) {
     const id = await db.$transaction(async (tx) => {
       if (hostedJobs) {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+        await tx.scan.updateMany({ where: { repoId: repo.id, OR: expiredJobs() },
+          data: { status: 'failed', interruptedAt: new Date(), finishedAt: new Date() } });
         const day = new Date();
         day.setUTCHours(0, 0, 0, 0);
         if (await tx.auditLog.count({ where: { actor: user.id, action: 'scan.queued', at: { gte: day } } }) >= 3) return null;
@@ -64,16 +68,41 @@ export async function POST(request: Request) {
     return redirect('/scans/' + id);
   }
   const finding = await db.finding.findFirst({ where: {
-    id: data.id, scan: { status: 'verified', repo: { userId: user.id, canFix: true } },
+    id: data.id, scan: { status: 'verified', repo: { userId: user.id, canFix: hostedJobs ? undefined : true } },
     checkId: { in: ['PV-01', 'PV-02', 'PV-03', 'PV-04'] }, status: 'open',
   }, include: { scan: { include: { repo: true } } } });
   if (!finding || (hostedJobs && !allowedRepo(finding.scan.repo))) return new Response(null, { status: 404 });
+  const scanPath = '/scans/' + finding.scanId;
+  if (hostedJobs) {
+    try {
+      if (!await refreshFixAccess(finding.scan.repo, user.githubId)) {
+        return new Response('GitHub write access is required to publish a fix.', { status: 403 });
+      }
+      const previous = await db.fixAttempt.findFirst({ where: {
+        findingId: finding.id, publicationCommit: { not: null },
+        OR: [{ status: 'running' }, { status: 'failed', interruptedAt: { not: null } }],
+      }, orderBy: { createdAt: 'desc' } });
+      if (previous && displayStatus(previous) === 'interrupted') {
+        const outcome = await finishHostedFix(previous.id, user.id);
+        if (outcome === 'forbidden') return new Response('GitHub write access is required to publish a fix.', { status: 403 });
+        if (outcome === 'conflict') return new Response('The fix branch or scanned base changed. Run a fresh scan.', { status: 409 });
+        if (outcome === 'pending') return new Response('Recovery is still pending. Try again after the prior publication window ends.', { status: 409 });
+        if (outcome !== 'retry') return redirect(scanPath);
+      }
+    } catch {
+      return new Response('GitHub access or publication could not be confirmed. Try again.', { status: 503 });
+    }
+  }
   const fixId = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Finding" WHERE id = ${finding.id} FOR UPDATE`;
-    const existing = await tx.fixAttempt.findMany({ where: {
-      findingId: finding.id, status: { in: ['queued', 'running', 'verified'] },
-    } });
-    if (existing.some((attempt) => displayStatus(attempt) !== 'failed')) return;
+    if (hostedJobs) await tx.fixAttempt.updateMany({ where: {
+      findingId: finding.id, publicationCommit: null, OR: expiredJobs(),
+    }, data: { status: 'failed', interruptedAt: new Date(), finishedAt: new Date() } });
+    const existing = await tx.fixAttempt.findFirst({ where: { findingId: finding.id, OR: [
+      { status: { in: ['queued', 'running', 'verified'] } },
+      { status: 'failed', interruptedAt: { not: null }, publicationCommit: { not: null } },
+    ] } });
+    if (existing) return;
     const fix = await tx.fixAttempt.create({ data: { findingId: finding.id } });
     await tx.auditLog.create({ data: { actor: user.id, action: 'fix.queued', target: fix.id } });
     return fix.id;
@@ -82,5 +111,12 @@ export async function POST(request: Request) {
     try { await dispatchJob('fix', fixId); }
     catch { await db.fixAttempt.updateMany({ where: { id: fixId, status: 'queued' }, data: { status: 'failed', finishedAt: new Date() } }); }
   }
-  return redirect('/scans/' + finding.scanId);
+  return redirect(scanPath);
+}
+
+function expiredJobs(): { status: 'queued' | 'running'; createdAt?: { lte: Date }; startedAt?: { lte: Date } }[] {
+  return [
+    { status: 'queued', createdAt: { lte: new Date(Date.now() - claimMs) } },
+    { status: 'running', startedAt: { lte: new Date(Date.now() - runMs) } },
+  ];
 }
