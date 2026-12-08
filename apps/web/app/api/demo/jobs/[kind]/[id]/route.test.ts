@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { claimMs, demoToken } from '@pravah/api';
 
-const { lookup, claim, mint, fix, access, reserve, audit } = vi.hoisted(() => ({
-  lookup: vi.fn(), claim: vi.fn(), mint: vi.fn(), fix: vi.fn(), access: vi.fn(), reserve: vi.fn(), audit: vi.fn(),
+const { lookup, claim, mint, grant, fix, access, reserve, audit } = vi.hoisted(() => ({
+  lookup: vi.fn(), claim: vi.fn(), mint: vi.fn(), grant: vi.fn(), fix: vi.fn(), access: vi.fn(), reserve: vi.fn(), audit: vi.fn(),
 }));
 vi.mock('@pravah/db', () => ({ getDb: async () => ({ scan: { findUnique: lookup, updateMany: claim },
   $transaction: async (operation: (db: unknown) => unknown) => operation({ fixAttempt: { updateMany: reserve }, auditLog: { create: audit } }),
 }) }));
 vi.mock('../../../../../../lib/hosted-fixes', () => ({ hostedFix: fix, refreshFixAccess: access }));
-vi.mock('@pravah/api', async (load) => ({ ...await load<typeof import('@pravah/api')>(), installationToken: mint }));
+vi.mock('@pravah/api', async (load) => ({ ...await load<typeof import('@pravah/api')>(), installationToken: mint, installationGrant: grant }));
 vi.mock('../../../../../../lib/demo', () => ({
   allowedRepo: (repo: { githubRepoId: string }) => repo.githubRepoId === '42', hostedJobs: true,
 }));
@@ -59,7 +59,7 @@ const fixRepo = { ...repo, user: { githubId: '7' }, userId: 'owner', canFix: tru
 function authorizePublication(purpose: 'claim' | 'publish' = 'publish') {
   return new Request('https://example.test/job', {
     method: 'PATCH', headers: { Authorization: 'Bearer ' + demoToken(secret, purpose, 'fix', id) },
-    body: JSON.stringify({ commit, engine: 'deterministic', model: null, effort: null }),
+    body: JSON.stringify({ commit, base: 'main', baseCommit: 'b'.repeat(40), engine: 'deterministic', model: null, effort: null }),
   });
 }
 
@@ -70,19 +70,24 @@ it('requires a separate publication ticket and live write permission before mint
   expect((await PATCH(authorizePublication(), fixParams)).status).toBe(403);
   expect(access).toHaveBeenCalledWith(fixRepo, '7');
   expect(reserve).not.toHaveBeenCalled();
-  expect(mint).not.toHaveBeenCalled();
+  expect(grant).not.toHaveBeenCalled();
 });
 
 it('records the branch, verified commit and base before granting scoped push access', async () => {
   fix.mockResolvedValue({ status: 'running', startedAt: new Date(), finding: { scan: { repo: fixRepo, commitSha: 'b'.repeat(40) } } });
   access.mockResolvedValue(true);
+  const expiresAt = new Date(Date.now() + 60_000);
+  grant.mockResolvedValue({ token: 'push-token', expiresAt });
   reserve.mockResolvedValue({ count: 1 });
   const response = await PATCH(authorizePublication(), fixParams);
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ branch: 'pravah/fix-' + id });
+  expect(await response.json()).toMatchObject({ branch: 'pravah/fix-' + id, token: 'push-token' });
   expect(reserve).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
-    branch: 'pravah/fix-' + id, publicationCommit: commit, publicationBase: 'main',
+    branch: 'pravah/fix-' + id, publicationCommit: commit, publicationBase: 'main', pushGrantExpiresAt: expiresAt,
   }) }));
-  expect(mint).toHaveBeenCalledWith(fixRepo, 'push');
-  expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(mint.mock.invocationCallOrder[0]);
+  expect(grant).toHaveBeenCalledWith(fixRepo, 'push');
+  reserve.mockResolvedValue({ count: 0 });
+  const rejected = await PATCH(authorizePublication(), fixParams);
+  expect(rejected.status).toBe(409);
+  expect(await rejected.text()).toBe('');
 });

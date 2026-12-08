@@ -61,3 +61,17 @@ it('reuses the matching verifier check and PR after an interrupted result', asyn
   expect(check).not.toHaveBeenCalled();
   expect(pull).not.toHaveBeenCalled();
 });
+
+it('flags a conflict when a newly created PR points at a different commit', async () => {
+  vi.stubEnv('GITHUB_APP_ID', '42');
+  const client = new Octokit();
+  vi.spyOn(client.checks, 'listForRef').mockResolvedValue({ data: { check_runs: [] } } as Awaited<ReturnType<typeof client.checks.listForRef>>);
+  vi.spyOn(client.checks, 'create').mockResolvedValue({} as Awaited<ReturnType<typeof client.checks.create>>);
+  vi.spyOn(client.pulls, 'list').mockResolvedValue({ data: [] } as unknown as Awaited<ReturnType<typeof client.pulls.list>>);
+  vi.spyOn(client.pulls, 'create').mockResolvedValue({ data: { head: {
+    sha: 'c'.repeat(40), repo: { full_name: input.fullName },
+  } } } as Awaited<ReturnType<typeof client.pulls.create>>);
+  const beforeWrite = vi.fn(async () => {});
+  await expect(publishFix(client, { ...input, publicationId: 'job-id' }, beforeWrite)).rejects.toThrow('different head');
+  expect(beforeWrite.mock.calls).toEqual([['check'], ['pull']]);
+});

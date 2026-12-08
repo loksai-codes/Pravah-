@@ -2,15 +2,15 @@
 
 > Stage 6: Review (Day 22). Source of truth: [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md).
 
-_Placeholder. Fill this in during the Review stage._
-
-This file records:
-
-- Findings from the manual security pass, using the `security-review` skill (`.agents/skills/security-review/SKILL.md`)
-- Findings from Codex code review at high effort, from a separate run that did not write the code
-- The lawyer's review of check wording in [CHECKS.md](CHECKS.md)
-- What was fixed, with PR links, and what was accepted as a known risk
-
-| # | Source | Finding | Severity | Fix PR / decision |
+| # | Source | Finding | Severity | Resolution |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| A | Independent Phase A Codex CLI review | An absent canonical URL could let production auth derive its origin from the request. | Medium | Require the configured HTTPS origin before Auth.js handles production auth. Independent follow-up confirmed fallback is blocked. [PR #6](https://github.com/loksai-codes/Pravah-/pull/6) |
+| H03 | End-to-end evaluation | Cached GitHub repository roles could authorize fixes after write access was revoked. | High | Check the current GitHub role at queueing, before branch push and before check or PR publication. An observed revocation interrupts pending fixes. |
+| H04 | npm audits | Workspace had two critical and 15 high advisories. The separate ChaiCart audit had four high advisories. | Critical / high | Both refreshed lockfiles report zero critical and high findings. The audit still reports moderate findings. |
+| H06 | End-to-end evaluation | A lost worker response could leave a branch or pull request disconnected from its attempt. | High | Persist publication details before granting push access and reconcile the recorded commit, check and PR on retry. |
+| M01 | End-to-end evaluation | The privacy notice omitted processors, retention and a visible contact when the email variable was absent. | Medium | Disclose locations, preview AI processing and actual retention behavior. A published maintainer contact is available when an email has yet to be configured. |
+| B1 | Independent Phase B Codex CLI review | An unversioned worker rollout could dispatch to an incompatible web deployment. | High | Require protocol 2 in workflow dispatch and claim. Document drain, cutover and rollback. |
+| B2 | Independent Phase B Codex CLI review | A new enum value, expired results, long-lived push grants and overlapping retries could break rollback or recovery. | Medium | Store interruption separately from the existing enum, enforce worker deadlines, wait for push-grant expiry before replacing an absent branch, and serialize publication with a durable lease and a shared request deadline. |
+| B3 | Independent Phase B Codex CLI review | A moved base or PR head and a permission downgrade between writes could invalidate publication. | Medium | Bind reservations to the scanned base, validate current base and returned PR head, and recheck the GitHub role before each new write. |
+
+The evaluation tracks the remaining governance, external CI and operational findings. A legal review of check wording remains open.

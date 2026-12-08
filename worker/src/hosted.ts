@@ -7,7 +7,7 @@ import { git, scanResultFor, withClone } from './index.js';
 const target = z.object({ commit: sha, checkId: fixCheckSchema, file: z.string().max(500),
   line: z.number().int().positive(), explanation: z.string().max(500) });
 const claim = z.object({ repo: z.string().regex(/^[\w-]+\/[\w.-]+$/), base: z.string().min(1).max(255),
-  token: z.string().min(1), target: target.nullable() });
+  protocol: z.literal(2), token: z.string().min(1), target: target.nullable() });
 const pushGrant = z.object({ branch: z.string().regex(/^pravah\/fix-[a-z0-9-]+$/), token: z.string().min(1) });
 
 async function run() {
@@ -44,7 +44,8 @@ async function run() {
       const remote = 'https://github.com/' + input.repo + '.git';
       const head = await git(path, ['ls-remote', '--exit-code', '--refs', '--', remote, 'refs/heads/' + input.base], input.token);
       if (head.split('\t')[0] !== commitSha) throw new Error('Run a fresh scan.');
-      const reservation = publication.parse({ commit: fix.commit, model: fix.model, engine: fix.engine, effort: fix.effort });
+      const reservation = publication.parse({ commit: fix.commit, base: input.base, baseCommit: commitSha,
+        model: fix.model, engine: fix.engine, effort: fix.effort });
       const response = await request('PATCH', JSON.stringify(reservation));
       if (!response.ok) throw new Error('Fix publication was not authorized.');
       const { branch, token } = pushGrant.parse(await response.json());

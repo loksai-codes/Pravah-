@@ -1,5 +1,5 @@
 import { getDb } from '@pravah/db';
-import { claimMs, demoJobId, demoToken, installationToken, jobKind, jobResult, maxResultBytes, publication, runMs, validBearer } from '@pravah/api';
+import { claimMs, demoJobId, demoToken, installationGrant, installationToken, jobKind, jobResult, maxResultBytes, publication, runMs, validBearer } from '@pravah/api';
 import { z } from 'zod';
 import { allowedRepo, hostedJobs } from '../../../../../../lib/demo';
 import { finishHostedFix, hostedFix, refreshFixAccess } from '../../../../../../lib/hosted-fixes';
@@ -75,7 +75,7 @@ export async function POST(request: Request, { params }: Context) {
   const db = await getDb();
   const claim = kind === 'scan' ? await db.scan.updateMany({ where, data }) : await db.fixAttempt.updateMany({ where, data });
   if (claim.count !== 1) return respond(409);
-  return Response.json({ repo: repo.fullName, base: repo.defaultBranch, target, token: readToken }, {
+  return Response.json({ protocol: 2, repo: repo.fullName, base: repo.defaultBranch, target, token: readToken }, {
     headers: { 'Cache-Control': 'no-store' },
   });
 }
@@ -96,17 +96,18 @@ export async function PATCH(request: Request, { params }: Context) {
   try {
     if (!await refreshFixAccess(repo, repo.user.githubId)) return respond(403);
     const branch = 'pravah/fix-' + id;
-    const { commit, ...metadata } = payload.data;
-    if (commit === commitSha) return respond(400);
+    const { commit, base, baseCommit, ...metadata } = payload.data;
+    if (commit === commitSha || baseCommit !== commitSha || base !== repo.defaultBranch) return respond(409);
+    const grant = await installationGrant(repo, 'push');
     const reserved = await db.$transaction(async (tx) => {
       const updated = await tx.fixAttempt.updateMany({ where: {
         id, status: 'running', startedAt: { gt: new Date(Date.now() - runMs) }, publicationCommit: null,
-      }, data: { branch, publicationCommit: commit, publicationBase: repo.defaultBranch, ...metadata } });
+      }, data: { branch, publicationCommit: commit, publicationBase: base, pushGrantExpiresAt: grant.expiresAt, ...metadata } });
       if (updated.count) await tx.auditLog.create({ data: { actor: repo.userId, target: id, action: 'fix.publication-reserved' } });
       return updated.count > 0;
     });
     if (!reserved) return respond(409);
-    return Response.json({ branch, token: await installationToken(repo, 'push') }, {
+    return Response.json({ branch, token: grant.token }, {
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch {
@@ -138,7 +139,7 @@ export async function PUT(request: Request, { params }: Context) {
     const data = { status: result.status === 'failed' ? 'failed' : 'verified', finishedAt: new Date() } as const;
     if (kind === 'fix' && result.status === 'failed') {
       const interrupted = await tx.fixAttempt.updateMany({ where: { ...where, publicationCommit: { not: null } },
-        data: { status: 'interrupted', finishedAt: data.finishedAt } });
+        data: { status: 'failed', interruptedAt: data.finishedAt, finishedAt: data.finishedAt } });
       if (interrupted.count) {
         await tx.auditLog.create({ data: { actor: entry.repo.userId, target: id, action: 'fix.interrupted' } });
         return respond(204);

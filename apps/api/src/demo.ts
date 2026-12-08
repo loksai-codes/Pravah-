@@ -29,7 +29,8 @@ export const jobResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('fix') }),
 ]);
 export const publication = z.object({
-  commit: hash, model: text.nullable(), engine: z.enum(['deterministic', 'ai']), effort: z.enum(['medium', 'high']).nullable(),
+  commit: hash, base: text, baseCommit: hash, model: text.nullable(), engine: z.enum(['deterministic', 'ai']),
+  effort: z.enum(['medium', 'high']).nullable(),
 });
 export function demoToken(secret: string, purpose: 'claim' | 'publish' | 'result', kind: string, id: string) {
   return createHmac('sha256', secret).update([purpose, kind, id].join(':')).digest('hex');

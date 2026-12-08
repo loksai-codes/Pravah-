@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       if (hostedJobs) {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
         await tx.scan.updateMany({ where: { repoId: repo.id, OR: expiredJobs() },
-          data: { status: 'interrupted', finishedAt: new Date() } });
+          data: { status: 'failed', interruptedAt: new Date(), finishedAt: new Date() } });
         const day = new Date();
         day.setUTCHours(0, 0, 0, 0);
         if (await tx.auditLog.count({ where: { actor: user.id, action: 'scan.queued', at: { gte: day } } }) >= 3) return null;
@@ -79,12 +79,14 @@ export async function POST(request: Request) {
         return new Response('GitHub write access is required to publish a fix.', { status: 403 });
       }
       const previous = await db.fixAttempt.findFirst({ where: {
-        findingId: finding.id, publicationCommit: { not: null }, status: { in: ['running', 'interrupted'] },
+        findingId: finding.id, publicationCommit: { not: null },
+        OR: [{ status: 'running' }, { status: 'failed', interruptedAt: { not: null } }],
       }, orderBy: { createdAt: 'desc' } });
       if (previous && displayStatus(previous) === 'interrupted') {
         const outcome = await finishHostedFix(previous.id, user.id);
         if (outcome === 'forbidden') return new Response('GitHub write access is required to publish a fix.', { status: 403 });
-        if (outcome === 'conflict') return new Response('The existing fix branch changed. Run a fresh scan.', { status: 409 });
+        if (outcome === 'conflict') return new Response('The fix branch or scanned base changed. Run a fresh scan.', { status: 409 });
+        if (outcome === 'pending') return new Response('Recovery is still pending. Try again after the prior publication window ends.', { status: 409 });
         if (outcome !== 'retry') return redirect(scanPath);
       }
     } catch {
@@ -95,9 +97,10 @@ export async function POST(request: Request) {
     await tx.$queryRaw`SELECT id FROM "Finding" WHERE id = ${finding.id} FOR UPDATE`;
     if (hostedJobs) await tx.fixAttempt.updateMany({ where: {
       findingId: finding.id, publicationCommit: null, OR: expiredJobs(),
-    }, data: { status: 'interrupted', finishedAt: new Date() } });
+    }, data: { status: 'failed', interruptedAt: new Date(), finishedAt: new Date() } });
     const existing = await tx.fixAttempt.findFirst({ where: { findingId: finding.id, OR: [
-      { status: { in: ['queued', 'running', 'verified'] } }, { status: 'interrupted', publicationCommit: { not: null } },
+      { status: { in: ['queued', 'running', 'verified'] } },
+      { status: 'failed', interruptedAt: { not: null }, publicationCommit: { not: null } },
     ] } });
     if (existing) return;
     const fix = await tx.fixAttempt.create({ data: { findingId: finding.id } });

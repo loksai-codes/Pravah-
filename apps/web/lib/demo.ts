@@ -10,7 +10,8 @@ export function allowedRepo(repo: { fullName: string; githubRepoId: string }) {
   return name.success && id.success && repo.fullName.toLowerCase() === name.data.toLowerCase() && repo.githubRepoId === id.data;
 }
 
-export function displayStatus(job: { status: string; createdAt: Date; startedAt: Date | null }) {
+export function displayStatus(job: { status: string; createdAt: Date; startedAt: Date | null; interruptedAt?: Date | null }) {
+  if (job.interruptedAt) return 'interrupted';
   if (!hostedJobs) return job.status;
   const expiration = job.status === 'queued' ? job.createdAt.getTime() + claimMs :
     job.status === 'running' && job.startedAt ? job.startedAt.getTime() + runMs : Infinity;
@@ -23,7 +24,7 @@ export async function dispatchJob(kind: 'scan' | 'fix', id: string) {
   const response = await fetch('https://api.github.com/repos/' + workflowRepo + '/actions/workflows/demo-worker.yml/dispatches', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ref: 'main', inputs: { kind, id,
+    body: JSON.stringify({ ref: 'main', inputs: { kind, id, protocol: '2',
       environment: process.env.AMPLIFY_ENVIRONMENT_NAME === 'production' ? 'production' : 'preview',
     } }),
     signal: AbortSignal.timeout(8000),

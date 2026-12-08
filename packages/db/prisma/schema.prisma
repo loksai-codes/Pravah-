@@ -12,7 +12,6 @@ enum JobStatus {
   running
   verified
   failed
-  interrupted
 }
 
 model User {
@@ -48,6 +47,7 @@ model Scan {
   createdAt  DateTime  @default(now())
   startedAt  DateTime?
   finishedAt DateTime?
+  interruptedAt DateTime?
   score      Float?
   graphNodes Json?
   fields     DataField[]
@@ -110,9 +110,12 @@ model FixAttempt {
   createdAt  DateTime  @default(now())
   startedAt  DateTime?
   finishedAt DateTime?
+  interruptedAt DateTime?
   branch     String?
   publicationCommit String?
   publicationBase   String?
+  pushGrantExpiresAt DateTime?
+  publicationLeaseUntil DateTime?
   prUrl      String?
   ciStatus   String?
   verified   Boolean   @default(false)

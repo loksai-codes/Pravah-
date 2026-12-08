@@ -1,4 +1,4 @@
-import { canWritePublicRepo, githubRead, installationToken, publishHostedFix, runMs, sha } from '@pravah/api';
+import { canWritePublicRepo, FixPublicationConflict, githubRead, installationToken, publishHostedFix, runMs, sha } from '@pravah/api';
 import { getDb, type Prisma, type Repo } from '@pravah/db';
 import { z } from 'zod';
 import { allowedRepo, displayStatus } from './demo';
@@ -18,7 +18,7 @@ export async function refreshFixAccess(repo: Repo, githubId: string) {
     if (allowed) return;
     const cancelled = await tx.fixAttempt.updateMany({
       where: { finding: { scan: { repoId: repo.id } }, status: { in: ['queued', 'running'] } },
-      data: { status: 'interrupted', finishedAt: new Date() },
+      data: { status: 'failed', interruptedAt: new Date(), finishedAt: new Date() },
     });
     if (cancelled.count) await tx.auditLog.create({ data: { actor: repo.userId, target: repo.id, action: 'fix.access-revoked' } });
   });
@@ -26,41 +26,72 @@ export async function refreshFixAccess(repo: Repo, githubId: string) {
 }
 
 const ref = z.object({ object: z.object({ sha }) });
+class FixAccessRevoked extends Error {}
 
 export async function finishHostedFix(id: string, recoveryOwner?: string) {
   const db = await getDb();
-  return db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "FixAttempt" WHERE id = ${id} FOR UPDATE`;
-    const fix = await hostedFix(tx, id);
-    if (!fix) return 'missing';
-    const { finding, branch, publicationCommit: commit, publicationBase: base } = fix;
-    const { repo, commitSha } = finding.scan;
-    if (!allowedRepo(repo) || (recoveryOwner && repo.userId !== recoveryOwner)) return 'missing';
-    if (fix.status === 'verified' && fix.prUrl) return 'verified';
-    if (!branch || !commit || !base || !commitSha || !['running', 'interrupted'].includes(fix.status)) return 'missing';
-    if (recoveryOwner && displayStatus(fix) !== 'interrupted') return 'pending';
+  const fix = await hostedFix(db, id);
+  if (!fix) return 'missing';
+  const { finding, branch, publicationCommit: commit, publicationBase: base } = fix;
+  const { repo, commitSha } = finding.scan;
+  if (!allowedRepo(repo) || (recoveryOwner && repo.userId !== recoveryOwner)) return 'missing';
+  if (fix.status === 'verified' && fix.prUrl) return 'verified';
+  if (!branch || !commit || !base || !commitSha || !fix.startedAt) return 'missing';
+  if (recoveryOwner ? displayStatus(fix) !== 'interrupted' : fix.status !== 'running') return 'pending';
 
-    const readToken = await installationToken(repo);
-    if (!await canWritePublicRepo(repo, repo.user.githubId, readToken)) {
-      await tx.fixAttempt.update({ where: { id }, data: { status: 'interrupted', finishedAt: new Date() } });
-      await tx.auditLog.create({ data: { actor: repo.userId, target: id, action: 'fix.access-revoked' } });
-      return 'forbidden';
-    }
-    const head = await githubRead(readToken, '/repos/' + repo.fullName + '/git/ref/heads/' + branch);
+  const now = Date.now();
+  const remaining = recoveryOwner ? 20_000 : fix.startedAt.getTime() + runMs - now;
+  if (remaining <= 0) return 'pending';
+  const leaseUntil = new Date(now + 45_000);
+  const where = { id, publicationLeaseUntil: leaseUntil };
+  const leased = await db.fixAttempt.updateMany({ where: { id, status: fix.status,
+    OR: [{ publicationLeaseUntil: null }, { publicationLeaseUntil: { lte: new Date(now) } }],
+  }, data: { publicationLeaseUntil: leaseUntil } });
+  if (!leased.count) return 'pending';
+
+  // All GitHub calls stop before the durable lease expires. A retry waits for reconciliation after an ambiguous response.
+  const budget = Math.min(remaining, 20_000) - (Date.now() - now);
+  if (budget <= 0) return 'pending';
+  const signal = AbortSignal.timeout(budget);
+  const record = (data: Prisma.FixAttemptUpdateManyMutationInput, action: string) => db.$transaction(async (tx) => {
+    const updated = await tx.fixAttempt.updateMany({ where, data: { ...data, publicationLeaseUntil: null } });
+    if (updated.count) await tx.auditLog.create({ data: { actor: repo.userId, target: id, action } });
+    return updated.count;
+  });
+
+  try {
+    const readToken = await installationToken(repo, false, signal);
+    const checkAccess = async () => {
+      if (!await canWritePublicRepo(repo, repo.user.githubId, readToken, signal)) throw new FixAccessRevoked();
+      signal.throwIfAborted();
+    };
+    await checkAccess();
+    const repoRef = '/repos/' + repo.fullName + '/git/ref/heads/';
+    const head = await githubRead(readToken, repoRef + branch, signal);
     if (head === null) {
-      if (!recoveryOwner || !fix.startedAt || Date.now() - fix.startedAt.getTime() < runMs) return 'pending';
-      await tx.fixAttempt.update({ where: { id }, data: { status: 'failed', finishedAt: new Date() } });
-      await tx.auditLog.create({ data: { actor: repo.userId, target: id, action: 'fix.interrupted-before-push' } });
-      return 'retry';
+      if (!recoveryOwner || !fix.pushGrantExpiresAt || Date.now() < fix.pushGrantExpiresAt.getTime() + 60_000) {
+        await db.fixAttempt.updateMany({ where, data: { publicationLeaseUntil: null } });
+        return 'pending';
+      }
+      return await record({ status: 'failed', finishedAt: new Date(), interruptedAt: null }, 'fix.interrupted-before-push') ? 'retry' : 'pending';
     }
-    if (ref.parse(head).object.sha !== commit) return 'conflict';
+    if (ref.parse(head).object.sha !== commit) throw new FixPublicationConflict('The reserved branch moved.');
 
-    const prUrl = await publishHostedFix(await installationToken(repo, 'publish'), {
+    const prUrl = await publishHostedFix(await installationToken(repo, 'publish', signal), {
       fullName: repo.fullName, branch, base, commit, evidenceCommit: commitSha, publicationId: id,
       checkId: finding.checkId, explanation: finding.explanation, file: finding.file, line: finding.line,
-    });
-    await tx.fixAttempt.update({ where: { id }, data: { status: 'verified', verified: true, prUrl, finishedAt: new Date() } });
-    await tx.auditLog.create({ data: { actor: repo.userId, target: id, action: 'fix.verified' } });
-    return 'verified';
-  }, { timeout: 25_000 });
+    }, async (kind) => {
+      if (kind === 'pull') {
+        const current = ref.safeParse(await githubRead(readToken, repoRef + base.split('/').map(encodeURIComponent).join('/'), signal));
+        if (!current.success || current.data.object.sha !== commitSha) throw new FixPublicationConflict('The scanned base moved.');
+      }
+      await checkAccess();
+    }, signal);
+    return await record({ status: 'verified', verified: true, prUrl, finishedAt: new Date(), interruptedAt: null }, 'fix.verified') ? 'verified' : 'pending';
+  } catch (error) {
+    if (!(error instanceof FixAccessRevoked || error instanceof FixPublicationConflict)) throw error;
+    await record({ status: 'failed', finishedAt: new Date(), interruptedAt: new Date() },
+      error instanceof FixAccessRevoked ? 'fix.access-revoked' : 'fix.publication-conflict');
+    return error instanceof FixAccessRevoked ? 'forbidden' : 'conflict';
+  }
 }
