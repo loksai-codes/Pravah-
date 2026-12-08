@@ -18,6 +18,8 @@ pnpm test
 
 Run commands from the repository root unless indicated. If an app named `pravah` already exists, verify it is yours before selecting it. If you choose a different name, update `apps/web/amplify.jsonc` and the `--app` arguments below.
 
+To verify the deployment package locally, run `(cd apps/web && npx --yes @aws-amplifygen3/adapter-nextjs@1.1.0)` after the workspace build. CI mounts the resulting compute bundle in a Node.js 24 container and requires `GET /api/health/db` to return 204 against disposable PostgreSQL without a packaged native Prisma query engine. [Prisma engine decision](adr/0011-prisma-client-engine-on-amplify.md)
+
 ## 2. Prepare the GitHub demo
 
 1. Use the **public** ChaiCart repository listed in [the hosted demo config](../apps/web/lib/hosted-demo-config.ts). Keep its default branch protected and its fixture, migration baseline, verifier test command and lockfile current. If you run a fork of Pravah with its own public demo, update the checked-in repository name, numeric ID and worker workflow repository before deploying. Obtain the ID with `gh api repos/OWNER/REPOSITORY --jq .id`.
@@ -38,7 +40,7 @@ aws amplifygen3 db lint --app pravah --env preview
 
 After every deploy, run `migration list` from the repository root for the deployed environment. The baseline `20261205000000_pravah`, `20261205000200_fix_engine`, and any later migrations in the checkout must show as applied, with zero pending. If the baseline is missing or the output shows zero applied, inspect the deployment's migration step before continuing. [Migration list CLI](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/migration/list.html)
 
-When changing the Prisma schema, add matching forward migrations to `packages/db/prisma/migrations/` and `migrations/`. CI runs `pnpm --filter @pravah/db check:migrations` and compares each history with `schema.prisma`. To run it locally, set `PRAVAH_MIGRATION_SHADOW_URL` to a disposable PostgreSQL database on a test server with the `anon`, `authenticated`, and `service_role` roles. Prisma resets the shadow database during the check.
+When changing the Prisma data model, add matching forward migrations to `packages/db/prisma/migrations/` and `migrations/`. CI runs `pnpm --filter @pravah/db check:migrations` and compares each history with `schema.prisma`. To run it locally, set `PRAVAH_MIGRATION_SHADOW_URL` to a disposable PostgreSQL database on a test server with the `anon`, `authenticated`, and `service_role` roles. Prisma resets the shadow database during the check.
 
 ### Store the GitHub App PEM
 

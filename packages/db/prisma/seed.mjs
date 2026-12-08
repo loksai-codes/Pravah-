@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { getLocalDb } from '../dist/index.js';
 
-const db = new PrismaClient();
+const db = getLocalDb();
 try {
   await db.$transaction(async (tx) => {
     const user = await tx.user.upsert({ where: { githubId: '1001' }, update: {},
