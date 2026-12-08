@@ -1,8 +1,8 @@
 {
   "name": "pravah",
   "deploy": {
-    "install": "npx --yes pnpm@10.28.2 --dir ../.. install --frozen-lockfile",
-    "build": "npx --yes pnpm@10.28.2 --dir ../.. --filter '@pravah/web^...' build && npx --yes @aws-amplifygen3/adapter-nextjs@1.1.0",
+    "install": "npx --yes pnpm@10.34.5 --dir ../.. install --frozen-lockfile",
+    "build": "npx --yes pnpm@10.34.5 --dir ../.. --filter '@pravah/web^...' build && npx --yes @aws-amplifygen3/adapter-nextjs@1.1.0",
     "output_directory": ".amplify"
   },
   "backend": {
