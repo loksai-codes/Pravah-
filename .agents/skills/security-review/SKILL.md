@@ -24,7 +24,7 @@ Review stage policy: frontier model at **high** effort, in a run that did not wr
    - No whole customer files stored; only short snippets
    - Clones deleted at job end
    - No personal data in logs (Pravah must pass its own PV-01)
-   - Data stays in ap-south-1
+   - Documented data locations match the active deployment and external processors
    - Pravah's own user data stays minimal
 8. **App security:** Zod validation on inputs, CSRF on state-changing routes, Auth.js session checks, rate limits.
 9. **Supply chain:** new dependencies justified; GitHub Actions pinned to SHAs.

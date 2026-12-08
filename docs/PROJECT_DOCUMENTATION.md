@@ -4,7 +4,7 @@ Dec 5, 2026 · @Loksai Palyam.In
 
 ## Overview
 
-**Pravah is an AI privacy engineer for Indian startups: it reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix.** The Amplify app and database run in Mumbai (ap-south-1). GitHub-hosted public demo jobs process ChaiCart outside India.
+**Pravah is an AI privacy engineer for Indian startups: it reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix.** The Amplify app and database run in Sydney, Australia (`ap-southeast-2`), the only region where the AWS organization policy permits Amplify. GitHub-hosted public demo jobs process ChaiCart outside India.
 
 **Tagline:** See where your users' data flows — and fix it before it leaks.
 
@@ -78,9 +78,9 @@ Each check's legal wording must be confirmed against the Act and Rules text, and
 
 ## AWS architecture
 
-&#91;embedded content: Pravah on AWS · 11 components, region ap-south-1\]
+&#91;embedded content: Pravah on AWS · private-workload roadmap, Mumbai\]
 
-Milestone 6 uses Amplify Gen 3 Basic for the dashboard, API and PostgreSQL in Mumbai. A GitHub-hosted Actions runner outside India processes the allowlisted public ChaiCart repository. Amplify stores hosted web runtime secrets. Milestone 6b runs production fixes without a model key. The services below describe the earlier private-workload roadmap, not the competition deployment. See [ARCHITECTURE.md](ARCHITECTURE.md).
+Milestone 6 uses Amplify Gen 3 Basic for the dashboard, API and PostgreSQL in Sydney (`ap-southeast-2`). A GitHub-hosted Actions runner outside India processes the allowlisted public ChaiCart repository. Amplify stores hosted web runtime secrets. Milestone 6b runs production fixes without a model key. The services below describe the earlier private-workload roadmap, not the competition deployment. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## AWS services and cost plan
 
@@ -107,7 +107,7 @@ A one-month build fits comfortably inside AWS Free Tier credits if you stay serv
 2. Never create a NAT Gateway. Run Fargate tasks in a public subnet with a public IP, and restrict inbound traffic to nothing.
 3. Set CloudWatch log retention to 7 days on every log group.
 4. Put an S3 lifecycle rule on scan artifacts (delete after 30 days).
-5. Use one region, **ap-south-1 (Mumbai)**, for the AWS-hosted app and database. The public demo executes on GitHub-hosted runners outside India.
+5. Use **ap-southeast-2 (Sydney)** for the AWS-hosted app and database. The public demo executes on GitHub-hosted runners outside India. Indian data residency in Mumbai is a roadmap item that requires a standalone AWS account.
 6. Price the full design in the [AWS Pricing Calculator](https://calculator.aws/) before deploying; the cost notes above are directional, not quotes.
 
 **Simpler alternative if time is short:** drop Step Functions and let one Lambda start the Fargate task directly from SQS.
@@ -205,7 +205,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | --- | --- |
 | GitHub access | GitHub App permissions are `contents: read & write`, `pull_requests: write`, and `checks: write`. Installation tokens are short-lived and scoped to one repo. |
 | Code handling | Demo jobs clone public ChaiCart into ephemeral GitHub-hosted storage and delete the checkout at job end |
-| Data residency | App and database in ap-south-1; public demo processing outside India; Mumbai private-repo worker on roadmap |
+| Data residency | App and database in Sydney, Australia. GitHub-hosted demo processing outside India. Indian data residency in Mumbai requires a standalone AWS account and remains on the roadmap. |
 | Encryption | TLS everywhere; RDS and S3 encrypted with KMS; S3 bucket blocks public access |
 | Secrets | Amplify environment secrets for hosted web runtime and GitHub environment secrets for demo workers. Keep credentials out of env files and logs. |
 | AWS access | CDK-defined IAM roles with least privilege; GitHub Actions deploy via OIDC; root account with MFA and no access keys |
@@ -268,7 +268,7 @@ The demo runs about three minutes and proves one thing: Pravah finds real person
 5. **(1:40) Fix.** Click *Fix*: three PRs open — redaction middleware, export/erase endpoints, consent table + middleware — each with tests. Show CI going green.
 6. **(2:20) Verify.** Re-scan: the fixed findings close and the score rises. The remaining items need a human (processor contracts, notice wording), and the report says so.
 7. **(2:40) Guard.** Open a PR that logs a PAN number. The Pravah check fails with a one-line explanation.
-8. **(2:55) Close.** Show the Evidence Pack and the AWS deployment: "Built end to end with Codex, hosted in Mumbai."
+8. **(2:55) Close.** Show the Evidence Pack and the AWS deployment: "Built end to end with Codex, hosted in Sydney."
 
 **Success targets to show on the last slide:** field-detection precision ≥ 0.85 and recall ≥ 0.75 on the benchmark; ≥ 70% of fix PRs green on first run; scan under 2 minutes for a 50k-line repo; Evidence Pack entry for every Codex task.
 

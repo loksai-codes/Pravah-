@@ -10,7 +10,7 @@ An AI privacy engineer for Indian startups.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![AWS ap-south-1](https://img.shields.io/badge/AWS-ap--south--1%20(Mumbai)-FF9900?logo=amazonwebservices&logoColor=white)
+![AWS ap-southeast-2](https://img.shields.io/badge/AWS-ap--southeast--2%20(Sydney)-FF9900?logo=amazonwebservices&logoColor=white)
 ![Built with Codex](https://img.shields.io/badge/built%20with-Codex-412991?logo=openai&logoColor=white)
 ![Status: in development](https://img.shields.io/badge/status-in%20development-yellow)
 
@@ -41,7 +41,7 @@ An AI privacy engineer for Indian startups.
 
 ## What is Pravah?
 
-Pravah reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix. Teams at Indian startups often have no privacy engineer and can't see where personal data is collected, stored, shared or leaked in their own code. Pravah gives them a personal-data inventory, a flow map (sources → stores → sinks), a DPDP readiness report, fix PRs with tests, and a CI guardrail that blocks new regressions. The MVP supports TypeScript repos using Next.js or Express with Prisma, with the dashboard and database hosted on AWS in Mumbai (`ap-south-1`).
+Pravah reads a GitHub repo, maps every flow of personal data, links each risk to the DPDP Act and Rules, and opens tested pull requests that fix what code can fix. Teams at Indian startups often have no privacy engineer and can't see where personal data is collected, stored, shared or leaked in their own code. Pravah gives them a personal-data inventory, a flow map (sources → stores → sinks), a DPDP readiness report, fix PRs with tests, and a CI guardrail that blocks new regressions. The MVP supports TypeScript repos using Next.js or Express with Prisma, with the dashboard and database hosted on AWS in Sydney (`ap-southeast-2`).
 
 ## Why now
 
@@ -102,7 +102,7 @@ The full catalogue is in [docs/CHECKS.md](docs/CHECKS.md). The legal wording is 
 
 ## Built on AWS Amplify
 
-The competition deployment uses **AWS Amplify Gen 3 Basic** for the Next.js dashboard, GitHub webhook, API routes, HTTPS previews, and managed Postgres in Mumbai (`ap-south-1`). GitHub-hosted Actions run scans and fixes for one allowlisted public ChaiCart repository outside India. A Mumbai Fargate worker for private repositories is on the roadmap. See [deployment instructions](docs/DEPLOY.md) and [architecture](docs/ARCHITECTURE.md).
+The competition deployment uses **AWS Amplify Gen 3 Basic** for the Next.js dashboard, GitHub webhook, API routes, HTTPS previews, and managed Postgres in Sydney (`ap-southeast-2`). The AWS organization policy permits Amplify only in Sydney. GitHub-hosted Actions run scans and fixes for one allowlisted public ChaiCart repository outside India. Indian data residency in Mumbai and a Fargate worker for private repositories are roadmap items. The Mumbai deployment requires a standalone AWS account. See [deployment instructions](docs/DEPLOY.md) and [architecture](docs/ARCHITECTURE.md).
 
 **Zero-cost by default.** Scans and supported PV-01 through PV-04 fixes use local rules and deterministic code transforms. Typecheck, tests, and the re-scan still gate publication. Model usage requires explicit configuration.
 
@@ -237,7 +237,7 @@ Pravah handles other companies' source code, so it holds itself to a higher bar 
 
 - **GitHub App:** `contents: read & write`, `pull_requests: write`, and `checks: write`. Installation tokens are short-lived and scoped to one repo. Contents write is used only to push `pravah/fix-*` branches. A repository ruleset blocks default-branch pushes, and branch protection requires review before merge. [ADR 0003](docs/adr/0003-github-app-permissions.md)
 - **Ephemeral code:** the demo runner deletes its public ChaiCart checkout after the job and returns structured evidence metadata.
-- **Data location:** the app and database are in Mumbai. GitHub-hosted demo processing occurs outside India. Only explicitly enabled AI mode sends fix context to OpenAI.
+- **Data location:** the app and database are hosted in Sydney, Australia. GitHub-hosted demo processing occurs outside India. Only explicitly enabled AI mode sends fix context to OpenAI.
 - **Encryption:** TLS everywhere; RDS and S3 encrypted with KMS; no public S3 access.
 - **Secrets:** Amplify environment secrets and a separate spend-capped GitHub Actions model key. Keep both out of source, browser bundles, and logs.
 - **Prompt-injection defence:** repo content is data, never instructions; fixtures in CI; secrets scrubbed before model calls.

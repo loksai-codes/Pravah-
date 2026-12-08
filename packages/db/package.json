@@ -7,6 +7,7 @@
   "scripts": {
     "build": "prisma generate && tsc",
     "migrate": "prisma migrate deploy",
+    "check:migrations": "node prisma/check-migrations.mjs",
     "seed": "node prisma/seed.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",

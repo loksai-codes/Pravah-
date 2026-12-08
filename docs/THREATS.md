@@ -14,9 +14,9 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | Optional OpenAI demo key | Separate capped secret in GitHub Actions |
 | GitHub installation tokens | In memory in the worker; short-lived; scoped to one repo |
 | Customer source code | Ephemeral runner storage for the allowlisted public ChaiCart source |
-| Evidence snippets, findings, inventory | Amplify managed PostgreSQL in Mumbai |
+| Evidence snippets, findings, inventory | Amplify managed PostgreSQL in Sydney, Australia (`ap-southeast-2`) |
 | Reports | Rendered from PostgreSQL for the signed-in owner |
-| Pravah user data (githubId, email) | Amplify managed PostgreSQL in Mumbai |
+| Pravah user data (githubId, email) | Amplify managed PostgreSQL in Sydney, Australia (`ap-southeast-2`) |
 | AWS account | Root with MFA; maintainer deploys through AWS CLI credentials |
 
 ## Trust boundaries
@@ -25,7 +25,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 2. GitHub ↔ the Amplify-hosted Next.js webhook
 3. Worker ↔ GitHub (clone, push, PR)
 4. GitHub-hosted worker ↔ OpenAI API in explicitly enabled demo AI mode
-5. GitHub Actions outside India ↔ Amplify job claims and results in Mumbai
+5. GitHub Actions outside India ↔ Amplify job claims and results in Sydney
 6. Scanned repo content ↔ model prompts (untrusted data entering an LLM)
 
 ## 1. GitHub tokens
@@ -42,7 +42,7 @@ Pravah handles other companies' source code, so it must meet a higher bar than t
 | STRIDE | Threat | Mitigation |
 | --- | --- | --- |
 | I | Code persists after a scan | Clone only public ChaiCart into the runner’s ephemeral storage and delete the checkout at job end |
-| I | Code leaves India | App and database are in Mumbai. Public demo code is processed on GitHub-hosted runners outside India. A Mumbai Fargate worker for private repositories remains on the roadmap. |
+| I | Hosting and processing outside India | The AWS organization policy permits Amplify only in Sydney, so the app and database are hosted in Australia. GitHub-hosted runners process the allowlisted public demo. Indian data residency in Mumbai requires a standalone AWS account and remains on the roadmap. |
 | I | Private database rows exposed | No browser grants. Server verifies row ownership because the relay role bypasses RLS. |
 | I | Secrets in customer code reach a model | Scrub secrets from snippets before any model call |
 | T | Claims are forged or replayed | Separate claim and result tokens, short expiry, atomic status transitions, public-repo check, bounded runtime and payloads |

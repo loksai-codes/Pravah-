@@ -19,7 +19,7 @@ ChaiCart is a standalone Next.js and SQLite tea store. Use the [local setup inst
 | 1:40 | Fix | Click *Fix*: three PRs open (redaction middleware, export/erase endpoints, consent table + middleware), each with tests. Show CI going green. |
 | 2:20 | Verify | Re-scan: the fixed findings close and the score rises. The remaining items need a human (processor contracts, notice wording), and the report says so. |
 | 2:40 | Guard | Open a PR that logs a PAN number. The Pravah check fails with a one-line explanation. |
-| 2:55 | Close | Show the Evidence Pack and the AWS deployment: "Built end to end with Codex, hosted in Mumbai." |
+| 2:55 | Close | Show the Evidence Pack and the AWS deployment: "Built end to end with Codex, hosted in Sydney." |
 
 ## Last slide: success targets
 
