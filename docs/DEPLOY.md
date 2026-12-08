@@ -186,6 +186,8 @@ Use sampled logs and short CloudWatch retention. Use GitHub run status and Prava
 
 The worker and web app share demo-job protocol 2. Pause new hosted jobs and drain any active worker runs before switching the workflow and deploying the matching web revision. Claims and results signed for the other protocol are rejected before accessing jobs. Drain pending publication attempts before rollback, and restore the compatible workflow revision if you roll back to a web deployment that predates protocol 2. The previous Prisma client can still read failed jobs because the existing job statuses are preserved.
 
+For a failed hosted scan, use the worker step's diagnostic to identify whether it failed before the claim, during the scan, or when submitting the result. A claim HTTP 401 means the preview rejected worker authorization. Confirm that GitHub's `pravah-demo-preview` environment and the deployed Amplify preview use the same `PRAVAH_WORKER_SECRET`, with scope `ALL` in Amplify. Deploy preview again after changing an Amplify binding, then queue a fresh scan from the dashboard. Claims expire ten minutes after the scan is queued.
+
 ```bash
 aws amplifygen3 logs-config edit --app pravah --env production --access-log-cwl-sampling-rate 5
 aws amplifygen3 logs get --app pravah --env production --since 30m

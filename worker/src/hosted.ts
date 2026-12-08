@@ -9,28 +9,43 @@ const target = z.object({ commit: sha, checkId: fixCheckSchema, file: z.string()
 const claim = z.object({ repo: z.string().regex(/^[\w-]+\/[\w.-]+$/), base: z.string().min(1).max(255),
   protocol: z.literal(2), token: z.string().min(1), target: target.nullable() });
 const pushGrant = z.object({ branch: z.string().regex(/^pravah\/fix-[a-z0-9-]+$/), token: z.string().min(1) });
+class HostedJobFailure extends Error {}
+
+function setting<T>(name: string, schema: z.ZodType<T>): T {
+  const parsed = schema.safeParse(process.env[name]);
+  if (!parsed.success) throw new HostedJobFailure(`Invalid or missing worker setting ${name}.`);
+  return parsed.data;
+}
 
 async function run() {
-  const id = demoJobId.parse(process.env.PRAVAH_JOB_ID);
-  const kind = jobKind.parse(process.env.PRAVAH_JOB_KIND);
-  const secret = z.string().min(32).parse(process.env.PRAVAH_WORKER_SECRET);
-  const origin = new URL(z.string().url().parse(process.env.PRAVAH_SITE_URL));
-  if (origin.protocol !== 'https:') throw new Error('The worker requires HTTPS.');
+  const id = setting('PRAVAH_JOB_ID', demoJobId);
+  const kind = setting('PRAVAH_JOB_KIND', jobKind);
+  const secret = setting('PRAVAH_WORKER_SECRET', z.string().min(32));
+  const origin = new URL(setting('PRAVAH_SITE_URL', z.string().url()));
+  if (origin.protocol !== 'https:') throw new HostedJobFailure('PRAVAH_SITE_URL must use HTTPS.');
   const url = new URL('/api/demo/jobs/' + kind + '/' + id, origin);
   const purpose = { POST: 'claim', PATCH: 'publish', PUT: 'result' } as const;
   const request = (method: keyof typeof purpose, body?: string) => fetch(url, {
-    method, body, redirect: 'error', signal: AbortSignal.timeout(30_000),
+    method, body, redirect: 'manual', signal: AbortSignal.timeout(30_000),
     headers: { Authorization: 'Bearer ' + demoToken(secret, purpose[method], kind, id),
       'Content-Type': 'application/json' },
   });
-  const response = await request('POST');
-  if (!response.ok) throw new Error('The job claim was rejected.');
+  const response = await request('POST').catch(() => {
+    throw new HostedJobFailure('The claim request did not complete.');
+  });
+  if (!response.ok) throw new HostedJobFailure(`The job claim was rejected (HTTP ${response.status}).`);
   let body = '{"status":"failed"}';
+  let phase = 'validate the claim response';
+  let processingFailure: HostedJobFailure | undefined;
   try {
     const input = claim.parse(await response.json());
-    if (input.repo.toLowerCase() !== process.env.PRAVAH_DEMO_REPO?.toLowerCase()) throw new Error('Unexpected demo repository.');
+    if (input.repo.toLowerCase() !== process.env.PRAVAH_DEMO_REPO?.toLowerCase()) {
+      throw new HostedJobFailure('The claimed repository does not match PRAVAH_DEMO_REPO.');
+    }
     const repo = { fullName: input.repo, defaultBranch: input.base };
+    phase = 'clone the demo repository';
     const result = await withClone(repo, input.token, async (path) => {
+      phase = kind === 'scan' ? 'scan the demo repository' : 'prepare the verified fix';
       if (kind === 'scan') return { status: 'scan', report: scanResult.parse(await scanResultFor(path)) };
       const commitSha = sha.parse(await git(path, ['rev-parse', 'HEAD']));
       const finding = target.parse(input.target);
@@ -46,29 +61,41 @@ async function run() {
       if (head.split('\t')[0] !== commitSha) throw new Error('Run a fresh scan.');
       const reservation = publication.parse({ commit: fix.commit, base: input.base, baseCommit: commitSha,
         model: fix.model, engine: fix.engine, effort: fix.effort });
+      phase = 'request authorization to publish the fix';
       const response = await request('PATCH', JSON.stringify(reservation));
-      if (!response.ok) throw new Error('Fix publication was not authorized.');
+      if (!response.ok) throw new HostedJobFailure(`Fix publication was rejected (HTTP ${response.status}).`);
       const { branch, token } = pushGrant.parse(await response.json());
       if (branch !== 'pravah/fix-' + id) throw new Error('Unexpected fix branch.');
       const ref = 'refs/heads/' + branch;
+      phase = 'push the verified fix';
       await git(path, ['push', '--porcelain', '--force-with-lease=' + ref + ':', '--', remote, reservation.commit + ':' + ref], token);
       return { status: 'fix' };
     });
+    phase = 'encode the job result';
     const encoded = JSON.stringify(jobResult.parse(result));
-    if (Buffer.byteLength(encoded) <= maxResultBytes) body = encoded;
-  } catch {
-    // Target output, credentials and source are kept out of workflow logs.
+    if (Buffer.byteLength(encoded) > maxResultBytes) throw new HostedJobFailure('The job result exceeds the size limit.');
+    body = encoded;
+  } catch (error) {
+    processingFailure = error instanceof HostedJobFailure ? error : new HostedJobFailure(`The worker could not ${phase}.`);
   }
+  let completion: Response | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const completion = await request('PUT', body).catch(() => null);
-    if (completion?.ok && body !== '{"status":"failed"}') return;
-    if (kind !== 'fix' || body === '{"status":"failed"}' || (completion && ![409, 503].includes(completion.status))) break;
+    completion = await request('PUT', body).catch(() => null);
+    if (completion?.ok) {
+      if (processingFailure) throw processingFailure;
+      return;
+    }
+    if (kind !== 'fix' || processingFailure || (completion && ![409, 503].includes(completion.status))) break;
     if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  throw new Error('The demo job did not finish successfully.');
+  const resultFailure = completion
+    ? `The job result was rejected (HTTP ${completion.status}).`
+    : 'The job result request did not complete.';
+  throw new HostedJobFailure(processingFailure ? `${processingFailure.message} ${resultFailure}` : resultFailure);
 }
 
-run().catch(() => {
-  console.error('The demo job failed. Inspect its status in Pravah.');
+await run().catch((error: unknown) => {
+  // Only worker-defined diagnostics reach workflow logs.
+  console.error(error instanceof HostedJobFailure ? error.message : 'The demo job failed. Inspect its status in Pravah.');
   process.exitCode = 1;
 });
