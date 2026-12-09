@@ -3,12 +3,14 @@ import {
   mkdir,
   mkdtemp,
   open,
+  readFile,
   readdir,
   realpath,
   writeFile,
 } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
 import {
   explainCommand,
   managerFor,
@@ -52,7 +54,12 @@ export interface FixOptions {
   run?: RunCommand;
   /** Trusted scanner and package-manager payload for the hosted deterministic runner. */
   hostedVerifierPath?: string;
+  onPhase?: (phase: string) => void;
 }
+
+const manifestWithTests = z.looseObject({
+  scripts: z.record(z.string(), z.string()).optional(),
+});
 export interface FixAttempt {
   check: FixCheck;
   branch: string | null;
@@ -78,6 +85,8 @@ export async function fixRepo(
   const check = fixCheckSchema.parse(options.check);
   const env = options.env ?? process.env;
   const run = options.run ?? runCommand;
+  const phase = options.onPhase;
+  phase?.('setup');
   const logPath = resolve(
     options.logPath ??
       env.PRAVAH_FIX_LOG ??
@@ -124,6 +133,7 @@ export async function fixRepo(
     attempt.model = config?.model ?? null;
     attempt.effort = config?.effort ?? null;
     const deadline = started + (config?.timeoutMs ?? 420_000);
+    phase?.('worktree setup');
     const { cwd, sha } = await repository(repoPath, { run, deadline });
     repo = cwd;
     const branch = fixBranch(check, sha);
@@ -150,6 +160,7 @@ export async function fixRepo(
     ownedTips.add(sha);
     await inspectBaseline(target, gitContext);
 
+    phase?.('baseline scan');
     before = await scanSnapshot(target, deadline, run);
     if (before.diagnosticCount)
       throw new Error('Baseline scanner diagnostics prevent verification.');
@@ -169,6 +180,7 @@ export async function fixRepo(
       container: containerTools !== undefined,
     };
     if (!sandbox.container) {
+      phase?.('sandbox probe');
       const probe = await sandboxCommand(sandbox, process.execPath, [
         '--version',
       ]);
@@ -176,6 +188,7 @@ export async function fixRepo(
         throw new Error(explainCommand('The offline Codex sandbox', probe));
     }
     if (config) {
+      phase?.('dependency preparation');
       const install = await prepareDependencies(
         sandbox,
         manifest,
@@ -185,6 +198,7 @@ export async function fixRepo(
       if (install.code !== 0 || install.stopped)
         throw new Error(explainCommand('Offline dependency install', install));
 
+      phase?.('patch generation');
       const agent = await runAgent(
         target,
         await buildPrompt(check, before.findings),
@@ -196,15 +210,24 @@ export async function fixRepo(
       attempt.tokens = agent.tokens;
       if (agent.reason) throw new Error(agent.reason);
     } else {
+      phase?.('patch generation');
       await applyDeterministic(target, check, before.findings);
+      if (sandbox.container && !manifest.scripts.test?.trim()) {
+        const packagePath = join(target, 'package.json');
+        const text = await readFile(packagePath, 'utf8');
+        const raw = manifestWithTests.parse(JSON.parse(text));
+        raw.scripts = { ...raw.scripts, test: 'node --test ./*.test.mjs' };
+        await writeFile(packagePath, JSON.stringify(raw, null, 2) + '\n');
+      }
     }
+    phase?.('candidate commit');
     await assertTip(target, branch, sha, gitContext);
     await stageCandidate(target, gitContext);
 
     const patched = await readManifest(target);
     for (const script of ['typecheck', 'test'] as const) {
       if (
-        manifest.scripts[script] &&
+        manifest.scripts[script]?.trim() &&
         manifest.scripts[script] !== patched.scripts[script]
       ) {
         throw new Error(
@@ -243,12 +266,14 @@ export async function fixRepo(
     );
     expectedTip = newTip;
     // Verification starts from the committed tree, with no agent-created ignored files or dependencies.
+    phase?.('verification worktree setup');
     await removeWorktree(repo, scratch, target, gitContext);
     targetCreated = false;
     await git(repo, ['worktree', 'add', target, branch], gitContext);
     targetCreated = true;
     await mkdir(join(target, '.cache', 'pravah-tmp'), { recursive: true });
     if (containerTools) await stageContainerTools(target, containerTools);
+    phase?.('dependency preparation');
     const reinstall = await prepareDependencies(
       sandbox,
       patched,
@@ -263,6 +288,7 @@ export async function fixRepo(
     ) {
       throw new Error('Dependency preparation changed tracked files.');
     }
+    phase?.('re-scan worktree setup');
     await git(
       repo,
       ['worktree', 'add', '--detach', candidate, expectedTip],
@@ -274,6 +300,7 @@ export async function fixRepo(
       await stageContainerTools(candidate, containerTools);
     }
 
+    phase?.('verification preflight');
     const verification = await verifyFix({
       check,
       before,
@@ -281,8 +308,10 @@ export async function fixRepo(
       manifest: patched,
       manager,
       scanCwd: candidate,
+      onPhase: phase,
     });
     after = verification.after;
+    if (verification.verified) phase?.('candidate integrity check');
     await assertTip(target, branch, expectedTip, gitContext);
     if (
       (await git(target, ['diff', 'HEAD', '--name-only', '-z'], gitContext))
