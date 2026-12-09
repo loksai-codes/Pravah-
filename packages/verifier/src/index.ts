@@ -220,3 +220,13 @@ export {
   type Sandbox,
 } from './sandbox.js';
 export { hostedVerifierImage, stageContainerTools } from './container.js';
+export {
+  behaviourChecks,
+  behaviourHarness,
+  isBehaviourCheck,
+  runBehaviourTests,
+  type BehaviourCheck,
+  type BehaviourConfig,
+  type BehaviourRuntime,
+  type BehaviourResult,
+} from './behaviour.js';

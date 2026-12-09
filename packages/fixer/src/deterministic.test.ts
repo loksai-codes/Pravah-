@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   cp,
   readFile,
@@ -13,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import {
+  behaviourHarness,
   commandEnvironment,
   decideVerification,
   runCommand,
@@ -259,3 +261,53 @@ router.get('/health', (_req, res) => res.json({ status: 'ok' }));
     }
   });
 }, 45_000);
+
+it('passes independent behaviour tests for the ChaiCart erase, export and consent patches and rejects tampered ones', async () => {
+  await fixture(async (root) => {
+    const resolvePackage = createRequire(import.meta.url).resolve;
+    const modules = join(root, 'node_modules');
+    await mkdir(modules);
+    for (const name of ['typescript', 'zod']) {
+      await symlink(
+        dirname(resolvePackage(name + '/package.json')),
+        join(modules, name),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+    }
+    const behaviour = (check: 'PV-02' | 'PV-03' | 'PV-04', file: string) =>
+      behaviourHarness(
+        { check, cwd: root, file, schema: 'prisma/schema.prisma' },
+        { fs: { readFileSync }, path: { join }, createRequire },
+      );
+    const erase = 'app/api/account/erase/route.ts';
+    const exporter = 'app/api/account/export/route.ts';
+    for (const check of ['PV-02', 'PV-03', 'PV-04'] as const) {
+      const before = await snapshot(root);
+      expect(await applyDeterministic(root, check, before.findings)).toBe(true);
+      const file = check === 'PV-02' ? erase : check === 'PV-03' ? exporter : 'app/actions.ts';
+      const result = await behaviour(check, file);
+      expect(result.passed, result.reason).toBe(true);
+    }
+
+    const original = await read(root, erase);
+    await writeFile(join(root, erase), original.replaceAll('{ userId: sessionUser.id }', '{}'));
+    expect(await behaviour('PV-02', erase)).toMatchObject({ passed: false });
+    await writeFile(join(root, erase), original.replace(/\s*await tx\.address\.deleteMany\([^\n]*\n/, '\n'));
+    expect(await behaviour('PV-02', erase)).toMatchObject({ passed: false });
+    await writeFile(join(root, erase), original);
+
+    const exported = await read(root, exporter);
+    await writeFile(join(root, exporter), exported.replace("findMany({ where: { userId: sessionUser.id } })", 'findMany()'));
+    expect(await behaviour('PV-03', exporter)).toMatchObject({
+      passed: false, reason: 'The export included another user\u2019s data.',
+    });
+    await writeFile(join(root, exporter), exported.replace('if (!sessionUser) { return new Response(null, { status: 401 }); }', ''));
+    expect(await behaviour('PV-03', exporter)).toMatchObject({ passed: false });
+
+    const actions = await read(root, 'app/actions.ts');
+    await writeFile(join(root, 'app/actions.ts'), actions.replace(/\s*consent: \{ create: [^\n]*\n/, '\n'));
+    expect(await behaviour('PV-04', 'app/actions.ts')).toMatchObject({
+      passed: false, reason: 'Signup did not record exactly one consent for the new account.',
+    });
+  });
+}, 120_000);

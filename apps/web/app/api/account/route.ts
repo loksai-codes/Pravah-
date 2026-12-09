@@ -1,6 +1,7 @@
 import { getDb } from '@pravah/db';
 import { currentUser } from '../../../lib/auth';
 import { allowRequest } from '../../../lib/security';
+import { describeCoverage } from '../../../lib/coverage';
 
 export async function GET() {
   const user = await currentUser();
@@ -10,7 +11,10 @@ export async function GET() {
     audits: true,
     repos: { include: { scans: { include: { fields: true, edges: true, findings: { include: { fixes: true } } } } } },
   } });
-  return Response.json(account, { headers: {
+  const exported = account && { ...account, repos: account.repos.map((repo) => ({
+    ...repo, scans: repo.scans.map((scan) => ({ ...scan, coverage: describeCoverage(scan.coverage) })),
+  })) };
+  return Response.json(exported, { headers: {
     'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="pravah-account.json"',
   } });
 }

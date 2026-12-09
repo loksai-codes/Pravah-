@@ -66,6 +66,9 @@ importers:
       '@pravah/api':
         specifier: workspace:*
         version: link:../api
+      '@pravah/checks':
+        specifier: workspace:*
+        version: link:../../packages/checks
       '@pravah/db':
         specifier: workspace:*
         version: link:../../packages/db

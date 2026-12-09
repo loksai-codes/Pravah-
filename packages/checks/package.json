@@ -4,6 +4,10 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./coverage": "./dist/coverage.js"
+  },
   "scripts": {
     "build": "tsc",
     "lint": "eslint src --ignore-pattern \"**/__fixtures__/**\" --max-warnings 0",

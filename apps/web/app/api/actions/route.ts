@@ -16,7 +16,8 @@ export async function POST(request: Request) {
   if (request.headers.get('origin') !== origin()) return new Response(null, { status: 403 });
   const user = await currentUser();
   if (!user) return new Response(null, { status: 401 });
-  if (!allowRequest('actions:' + user.id, 20)) return new Response(null, { status: 429 });
+  const redirect = (path: string) => Response.redirect(new URL(path, origin()), 303);
+  if (!allowRequest('actions:' + user.id, 20)) return redirect('/repos?notice=request-quota');
   if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
     return new Response(null, { status: 415 });
   }
@@ -39,7 +40,6 @@ export async function POST(request: Request) {
   if (!input.success) return new Response(null, { status: 400 });
   const data = input.data;
   const db = await getDb();
-  const redirect = (path: string) => Response.redirect(new URL(path, origin()), 303);
   if (data.action === 'delete-account') {
     await db.user.deleteMany({ where: { id: user.id } });
     return redirect('/privacy?deleted=1');
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       await tx.auditLog.create({ data: { actor: user.id, action: 'scan.queued', target: scan.id } });
       return scan.id;
     });
-    if (!id) return new Response('Daily scan limit reached (3 per UTC day).', { status: 429 });
+    if (!id) return redirect('/repos?notice=scan-quota');
     if (hostedJobs) {
       try { await dispatchJob('scan', id); }
       catch { await db.scan.updateMany({ where: { id, status: 'queued' }, data: { status: 'failed', finishedAt: new Date() } }); }
@@ -85,12 +85,12 @@ export async function POST(request: Request) {
       if (previous && displayStatus(previous) === 'interrupted') {
         const outcome = await finishHostedFix(previous.id, user.id);
         if (outcome === 'forbidden') return new Response('GitHub write access is required to publish a fix.', { status: 403 });
-        if (outcome === 'conflict') return new Response('The fix branch or scanned base changed. Run a fresh scan.', { status: 409 });
-        if (outcome === 'pending') return new Response('Recovery is still pending. Try again after the prior publication window ends.', { status: 409 });
+        if (outcome === 'conflict') return redirect(scanPath + '?notice=recovery-conflict');
+        if (outcome === 'pending') return redirect(scanPath + '?notice=recovery-pending');
         if (outcome !== 'retry') return redirect(scanPath);
       }
     } catch {
-      return new Response('GitHub access or publication could not be confirmed. Try again.', { status: 503 });
+      return redirect(scanPath + '?notice=recovery-failed');
     }
   }
   const fixId = await db.$transaction(async (tx) => {

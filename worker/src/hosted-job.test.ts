@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { main } from './hosted-job.js';
 
 const { scan, withClone } = vi.hoisted(() => ({ scan: vi.fn(), withClone: vi.fn() }));
 vi.mock('./index.js', () => ({ scanResultFor: scan, withClone }));
@@ -10,6 +11,7 @@ const processExitCode = process.exitCode;
 beforeEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
+  process.exitCode = processExitCode;
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('fetch', request);
   vi.stubEnv('PRAVAH_JOB_ID', 'testscan000000001');
@@ -24,12 +26,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.clearAllMocks();
 });
 
 it('names a missing worker setting before sending a claim', async () => {
   vi.stubEnv('PRAVAH_WORKER_SECRET', undefined);
 
-  await import('./hosted.js');
+  await main();
 
   expect(request).not.toHaveBeenCalled();
   expect(process.exitCode).toBe(1);
@@ -39,7 +42,7 @@ it('names a missing worker setting before sending a claim', async () => {
 it.each([307, 401])('reports claim HTTP %i without following redirects or logging the response', async (status) => {
   request.mockResolvedValueOnce(new Response(privateFixture, { status }));
 
-  await import('./hosted.js');
+  await main();
 
   expect(request).toHaveBeenCalledTimes(1);
   expect(request.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', redirect: 'manual' });
@@ -53,7 +56,7 @@ it('reports a clone failure while submitting the failed status and suppressing e
   })).mockResolvedValueOnce(new Response(null, { status: 204 }));
   withClone.mockRejectedValueOnce(new Error(privateFixture));
 
-  await import('./hosted.js');
+  await main();
 
   expect(request.mock.calls[1]?.[1]).toMatchObject({ method: 'PUT', body: '{"status":"failed"}' });
   expect(process.exitCode).toBe(1);
@@ -69,7 +72,7 @@ it('submits a valid scan result quietly', async () => {
     task('fixture'));
   scan.mockResolvedValue(report);
 
-  await import('./hosted.js');
+  await main();
 
   expect(request.mock.calls[1]?.[1]).toMatchObject({
     method: 'PUT', body: JSON.stringify({ status: 'scan', report }),

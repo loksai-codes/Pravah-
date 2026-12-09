@@ -13,14 +13,17 @@ import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
   explainCommand,
+  isBehaviourCheck,
   managerFor,
   prepareDependencies,
   readManifest,
+  runBehaviourTests,
   runCommand,
   sandboxCommand,
   scanSnapshot,
   stageContainerTools,
   verifyFix,
+  type BehaviourResult,
   type RunCommand,
   type Sandbox,
   type Snapshot,
@@ -71,6 +74,12 @@ export interface FixAttempt {
   reason: string;
   tokens: number | null;
   commit: string | null;
+  /**
+   * Pravah-owned behaviour tests for erasure, export and consent fixes. Null
+   * for checks that do not need them. A failure keeps the candidate but means
+   * the pull request must be a draft that needs human review.
+   */
+  behaviour: BehaviourResult | null;
 }
 export interface FixResult extends FixAttempt {
   logPath: string;
@@ -108,6 +117,7 @@ export async function fixRepo(
     reason: 'The attempt did not finish.',
     tokens: null,
     commit: null,
+    behaviour: null,
   };
   let before: Snapshot | undefined;
   let after: Snapshot | undefined;
@@ -311,6 +321,21 @@ export async function fixRepo(
       onPhase: phase,
     });
     after = verification.after;
+    if (verification.verified && isBehaviourCheck(check)) {
+      phase?.('behaviour tests');
+      const file = await behaviourTarget(target, check, before);
+      attempt.behaviour = file
+        ? await runBehaviourTests(sandbox, {
+            check,
+            file,
+            schema: 'prisma/schema.prisma',
+          })
+        : {
+            passed: false,
+            reason:
+              'No supported handler was found for the independent behaviour tests.',
+          };
+    }
     if (verification.verified) phase?.('candidate integrity check');
     await assertTip(target, branch, expectedTip, gitContext);
     if (
@@ -385,6 +410,37 @@ export async function fixRepo(
     before: before?.readiness,
     after: after?.readiness,
   };
+}
+
+async function exists(path: string) {
+  try {
+    await readFile(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The handler is located from the scanned finding and the supported layouts,
+// not from the patch, so the behaviour tests stay independent of it.
+async function behaviourTarget(
+  root: string,
+  check: 'PV-02' | 'PV-03' | 'PV-04',
+  before: Snapshot,
+) {
+  const candidates =
+    check === 'PV-04'
+      ? before.findings
+          .filter(({ checkId }) => checkId === check)
+          .flatMap(({ evidence }) => evidence.map(({ file }) => file))
+      : [
+          'app/api/account/' + (check === 'PV-02' ? 'erase' : 'export') + '/route.ts',
+          'lib/pravah-' + (check === 'PV-02' ? 'erase' : 'export') + '.ts',
+        ];
+  for (const file of new Set(candidates)) {
+    if (/^[\w./[\]-]+\.tsx?$/.test(file) && !file.includes('..') && (await exists(join(root, file))))
+      return file;
+  }
 }
 
 function safeReason(message: string) {

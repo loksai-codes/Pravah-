@@ -3,12 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { installationToken, publishFix, sha } from '@pravah/api';
-import { checkRepo } from '@pravah/checks';
+import { fixReviewReason, installationToken, maxResultBytes, maxStoredEdges, maxStoredFields, publishFix, sha, type fixFailureCode, type scanResult } from '@pravah/api';
+import { checkRepo, type ReadinessReport } from '@pravah/checks';
 import { getLocalDb, type Repo } from '@pravah/db';
 import { fixCheckSchema, fixRepo } from '@pravah/fixer';
 import { commandEnvironment } from '@pravah/verifier';
 import { Octokit } from '@octokit/rest';
+import type { z } from 'zod';
 
 export interface JobRunner {
   runScan(repo: Repo, scanId: string): Promise<void>;
@@ -57,24 +58,62 @@ export async function withClone<T>(
 
 export async function scanResultFor(path: string) {
   const report = await checkRepo(path, { env: {} });
+  return boundedScanResult(report, sha.parse(await git(path, ['rev-parse', 'HEAD'])));
+}
+
+export function boundedScanResult(report: ReadinessReport, commitSha: string) {
   const locations = new Set(report.findings.flatMap(({ evidence }) =>
     evidence.map(({ file, line }) => JSON.stringify([file, line])),
   ));
   const kinds = new Map(report.graph.nodes.map(({ id, kind }) => [id, kind]));
-  return {
-    commitSha: sha.parse(await git(path, ['rev-parse', 'HEAD'])),
-    score: report.readiness.score,
-    nodes: report.graph.nodes.map(({ id, kind, label }) => ({ id, kind, label })),
-    fields: report.classifications.map(({ model, name, category, confidence }) => ({ model, field: name, category, confidence })),
-    edges: report.graph.edges.map(({ source, target, field, evidence }) => ({
-      fromNode: source, toNode: target, field, kind: kinds.get(target) ?? 'sink',
-      file: evidence.at(-1)?.file, line: evidence.at(-1)?.line,
-      risky: evidence.some(({ file, line }) => locations.has(JSON.stringify([file, line]))),
-    })),
-    findings: report.findings.map(({ checkId, severity, file, line, explanation, evidence }) => ({
-      checkId, severity, file, line, explanation, evidence: evidence.map(({ file, line }) => ({ file, line })),
-    })),
-  };
+  const idsByNode = new Map(report.graph.nodes.map(({ id }, index) => [id, String(index)]));
+  const riskyEdges: z.infer<typeof scanResult>['edges'] = [];
+  const otherEdges: typeof riskyEdges = [];
+  for (const { source, target, field, evidence } of report.graph.edges) {
+    const match = evidence.find(({ file, line }) => locations.has(JSON.stringify([file, line])));
+    const location = match ?? evidence.at(-1);
+    const fromNode = idsByNode.get(source);
+    const toNode = idsByNode.get(target);
+    if (fromNode === undefined || toNode === undefined) continue;
+    const edge = {
+      fromNode, toNode, field: field.slice(0, 500), kind: kinds.get(target) ?? 'sink',
+      file: location?.file, line: location?.line, risky: !!match,
+    } as const;
+    const bucket = match ? riskyEdges : otherEdges;
+    if (bucket.length < maxStoredEdges) bucket.push(edge);
+  }
+  const edges = [...riskyEdges, ...otherEdges].slice(0, maxStoredEdges);
+  const fields = report.classifications.slice(0, maxStoredFields).map(({ model, name, category, confidence }) => ({
+    model: model.slice(0, 500), field: name.slice(0, 500), category, confidence,
+  }));
+  const findings = report.findings.map(({ checkId, severity, file, line, explanation, evidence }) => ({
+    checkId, severity, file, line, explanation: explanation.slice(0, 500),
+    evidence: evidence.slice(0, 16).map(({ file, line }) => ({ file, line })),
+  }));
+  function result() {
+    const ids = new Set(edges.flatMap(({ fromNode, toNode }) => [fromNode, toNode]));
+    const complete = edges.length === report.graph.edges.length && report.graph.nodes.length <= maxStoredEdges;
+    const nodes = report.graph.nodes.flatMap(({ kind, label }, index) => complete || ids.has(String(index))
+      ? [{ id: String(index), kind, label: label.slice(0, 160) }] : []);
+    return {
+      commitSha,
+      score: report.readiness.score,
+      coverage: { scannerVersion: report.scannerVersion, checks: report.checks.map(({ id, status }) => ({ id, status })), diagnostics: report.diagnostics.length },
+      graphTruncated: edges.length < report.graph.edges.length || nodes.length < report.graph.nodes.length,
+      nodes, fields, edges, findings,
+    };
+  }
+  let bounded = result();
+  while (Buffer.byteLength(JSON.stringify({ status: 'scan', report: bounded })) > maxResultBytes) {
+    if (fields.length) fields.length = Math.floor(fields.length / 2);
+    else if (edges.length) edges.length = Math.floor(edges.length / 2);
+    else {
+      if (!findings.some(({ evidence }) => evidence.length)) throw new Error('Scan summary exceeds its byte limit.');
+      for (const finding of findings) finding.evidence.length = Math.floor(finding.evidence.length / 2);
+    }
+    bounded = result();
+  }
+  return bounded;
 }
 
 export const localRunner: JobRunner = {
@@ -96,13 +135,17 @@ export const localRunner: JobRunner = {
   },
   async runFix(finding, attemptId) {
     const db = getLocalDb();
+    let failureCode: z.infer<typeof fixFailureCode> | undefined;
     try {
       const target = await db.finding.findUniqueOrThrow({ where: { id: finding.id }, include: { scan: { include: { repo: true } } } });
       const repo = target.scan.repo;
       if (!repo.canFix) throw new Error('Repository write access is required.');
       await withClone(repo, await installationToken(repo), async (path) => {
         const base = sha.parse(target.scan.commitSha);
-        if (await git(path, ['rev-parse', 'HEAD']) !== base) throw new Error('Run a fresh scan.');
+        if (await git(path, ['rev-parse', 'HEAD']) !== base) {
+          failureCode = 'stale-base';
+          throw new Error('Run a fresh scan.');
+        }
         await git(path, ['remote', 'remove', 'origin']);
         const result = await fixRepo(path, {
           check: fixCheckSchema.parse(target.checkId),
@@ -111,7 +154,10 @@ export const localRunner: JobRunner = {
         await db.fixAttempt.update({ where: { id: attemptId }, data: {
           model: result.model, engine: result.engine, effort: result.effort, branch: result.branch, ciStatus: result.verified ? 'success' : 'failure',
         } });
-        if (!result.verified || !result.branch || !result.commit) throw new Error('Fix verification failed.');
+        if (!result.verified || !result.branch || !result.commit) {
+          if (result.reason.startsWith('Unsupported pattern:')) failureCode = 'unsupported-pattern';
+          throw new Error('Fix verification failed.');
+        }
         const commit = sha.parse(result.commit);
         const branch = result.branch + '-' + attemptId;
         if (!/^pravah\/fix-[a-z0-9-]+$/.test(branch)) throw new Error('Invalid fix branch.');
@@ -123,19 +169,25 @@ export const localRunner: JobRunner = {
         const remote = 'https://github.com/' + repo.fullName + '.git';
         const remoteHead = await git(path, ['ls-remote', '--exit-code', '--refs', '--',
           remote, 'refs/heads/' + repo.defaultBranch], await installationToken(repo));
-        if (remoteHead.split('\t')[0] !== base) throw new Error('Run a fresh scan.');
+        if (remoteHead.split('\t')[0] !== base) {
+          failureCode = 'stale-base';
+          throw new Error('Run a fresh scan.');
+        }
         const token = await installationToken(repo, true);
         await git(path, ['push', '--porcelain', '--', remote, commit + ':refs/heads/' + branch], token);
+        const reviewReason = fixReviewReason(target.checkId, result.behaviour);
         const prUrl = await publishFix(new Octokit({ auth: token }), {
           fullName: repo.fullName, branch, base: repo.defaultBranch, commit, evidenceCommit: base,
           checkId: target.checkId, explanation: target.explanation, file: target.file, line: target.line,
+          review: reviewReason ?? undefined,
         });
         await db.fixAttempt.update({ where: { id: attemptId }, data: {
-          status: 'verified', branch, verified: true, prUrl, finishedAt: new Date(),
+          status: 'verified', branch, verified: reviewReason === null, prUrl, finishedAt: new Date(),
+          reviewReason, behaviourVerified: result.behaviour?.passed === true && reviewReason === null,
         } });
       });
     } catch {
-      await db.fixAttempt.updateMany({ where: { id: attemptId }, data: { status: 'failed', finishedAt: new Date() } });
+      await db.fixAttempt.updateMany({ where: { id: attemptId }, data: { status: 'failed', finishedAt: new Date(), failureCode } });
     }
   },
 };

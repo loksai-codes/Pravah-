@@ -6,8 +6,10 @@ import { z } from 'zod';
 import { currentUser, mockAuth, signIn, signOut } from '../../lib/auth';
 import { displayStatus } from '../../lib/demo';
 import { Button, Card, Footer, GitHubMark, Header, ScanTime, ScoreRing, StatusPill } from '../ui';
+import { ScanCoverage } from '../scan-coverage';
+import { noticeText } from '../../lib/notices';
 
-export default async function Repos() {
+export default async function Repos({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const user = await currentUser();
   if (!user) redirect('/');
   const db = await getDb();
@@ -15,6 +17,7 @@ export default async function Repos() {
     include: { scans: { orderBy: { createdAt: 'desc' }, take: 1 } } });
   const slug = z.string().regex(/^[a-z0-9-]+$/).safeParse(process.env.GITHUB_APP_SLUG);
   const connectUrl = slug.success ? 'https://github.com/apps/' + slug.data + '/installations/new' : null;
+  const notice = noticeText((await searchParams).notice);
 
   return <>
     <Header><span className="avatar" aria-label="Signed-in account" role="img"><UserRound size={17} aria-hidden="true" /></span>
@@ -30,6 +33,7 @@ export default async function Repos() {
           {!!repos.length && connectUrl && <a className="button button-primary" href={connectUrl}><GitHubMark /> Connect repo</a>}
         </div>
       </div>
+      {notice && <p className="notice mb-4" role="status">{notice}</p>}
       {repos.length ? <ul className="repo-grid">
         {repos.map((repo) => {
           const scan = repo.scans[0];
@@ -41,6 +45,7 @@ export default async function Repos() {
               <div><p className="meta-label">Last scan</p><p className="meta-line"><Clock3 size={15} aria-hidden="true" />{scan ? <ScanTime value={scan.finishedAt ?? scan.createdAt} /> : 'No scans yet'}</p></div>
               <div><p className="meta-label">Readiness</p><ScoreRing score={scan?.score ?? null} small /></div>
             </div>
+            {scan?.score != null && <ScanCoverage value={scan.coverage} />}
             <div className="repo-actions">
               {scan && <Link className="link icon-link" href={'/scans/' + scan.id}>View latest scan <ArrowRight size={16} aria-hidden="true" /></Link>}
               <form action="/api/actions" method="post"><input type="hidden" name="action" value="scan" />
