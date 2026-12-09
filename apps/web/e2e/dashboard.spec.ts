@@ -6,7 +6,7 @@ test('signs in, views the seeded scan, and queues a verified-fix job', async ({ 
   await db.fixAttempt.deleteMany({ where: { findingId: 'demo-finding' } });
   try {
     await page.goto('/');
-    await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('link', { name: 'Sign in with GitHub', exact: true }).click();
     await page.locator('input[name=password]').fill(process.env.PRAVAH_E2E_PASSWORD ?? '');
     await page.getByRole('button', { name: /sign in/i }).click();
     await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
