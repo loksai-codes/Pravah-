@@ -53,6 +53,7 @@ async function run() {
       await git(path, ['remote', 'remove', 'origin']);
       const fix = await fixRepo(path, {
         check: finding.checkId, logPath: join(path, '.git', 'pravah-attempt.jsonl'),
+        hostedVerifierPath: process.env.PRAVAH_HOSTED_VERIFIER_PATH ?? '',
         env: { ...process.env, PRAVAH_FIX_TIMEOUT_MS: '420000', PRAVAH_FIX_TOKEN_BUDGET: '120000' },
       });
       if (!fix.verified || !fix.branch || !fix.commit) throw new Error('Fix verification failed.');

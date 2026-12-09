@@ -36,32 +36,27 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 22.23.2
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter '@pravah/worker...' build
-      - if: inputs.kind == 'fix'
+      - name: Select the fix engine
+        id: fix-engine
+        if: inputs.kind == 'fix'
+        env:
+          PRAVAH_FIX_ENGINE: ${{ inputs.environment == 'preview' && vars.PRAVAH_FIX_ENGINE || 'deterministic' }}
+          PRAVAH_FIX_PROVIDER: ${{ inputs.environment == 'preview' && vars.PRAVAH_FIX_PROVIDER || '' }}
         run: |
-          npm install --global @openai/codex@0.173.0-alpha.4.1
-          probe() {
-            codex sandbox linux -P :workspace -C "$RUNNER_TEMP" \
-              -c sandbox_workspace_write.network_access=false -- /bin/true
-          }
-          if ! probe; then
-            sudo apt-get update
-            sudo apt-get install -y bubblewrap apparmor-profiles apparmor-utils
-            profile=/etc/apparmor.d/bwrap-userns-restrict
-            if [ ! -f "$profile" ]; then
-              sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "$profile"
-            fi
-            sudo apparmor_parser -r "$profile"
-            probe
-          fi
-          store="$RUNNER_TEMP/pravah-pnpm-store"
-          pnpm --dir demo/chaicart install --store-dir "$store" --frozen-lockfile
-          prisma_engines="$(pnpm --dir demo/chaicart exec node -p 'require("node:path").dirname(require.resolve("@prisma/engines/package.json", { paths: [require.resolve("prisma/package.json")] }))')"
-          echo "PRAVAH_PNPM_STORE_DIR=$store" >> "$GITHUB_ENV"
-          echo "PRAVAH_PRISMA_ENGINES_DIR=$prisma_engines" >> "$GITHUB_ENV"
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { fixEngine } from './packages/fixer/dist/index.js';
+          appendFileSync(process.env.GITHUB_OUTPUT, 'engine=' + fixEngine(process.env) + '\n');
+          NODE
+      - name: Prepare the selected fix engine
+        if: inputs.kind == 'fix'
+        env:
+          PRAVAH_FIX_ENGINE: ${{ steps.fix-engine.outputs.engine }}
+        run: bash worker/scripts/prepare-hosted-fix.sh
       - run: node worker/dist/hosted.js
         env:
           PRAVAH_JOB_KIND: ${{ inputs.kind }}
@@ -70,6 +65,6 @@ jobs:
           PRAVAH_DEMO_REPO: ${{ vars.PRAVAH_DEMO_REPO }}
           PRAVAH_WORKER_SECRET: ${{ secrets.PRAVAH_WORKER_SECRET }}
           PRAVAH_FIX_MODEL: ${{ vars.PRAVAH_FIX_MODEL }}
-          PRAVAH_FIX_ENGINE: ${{ inputs.environment == 'preview' && vars.PRAVAH_FIX_ENGINE || 'deterministic' }}
+          PRAVAH_FIX_ENGINE: ${{ steps.fix-engine.outputs.engine || 'deterministic' }}
           PRAVAH_FIX_PROVIDER: ${{ inputs.environment == 'preview' && vars.PRAVAH_FIX_PROVIDER || '' }}
-          CODEX_API_KEY: ${{ inputs.kind == 'fix' && inputs.environment == 'preview' && vars.PRAVAH_FIX_ENGINE == 'ai' && vars.PRAVAH_FIX_PROVIDER == 'openai' && secrets.PRAVAH_DEMO_OPENAI_API_KEY || '' }}
+          CODEX_API_KEY: ${{ steps.fix-engine.outputs.engine == 'ai' && secrets.PRAVAH_DEMO_OPENAI_API_KEY || '' }}

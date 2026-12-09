@@ -19,6 +19,8 @@ The selected engine supplies a patch and tests. The runner stages and commits th
 
 ## Optional OpenAI mode
 
+Hosted deterministic fixes use the worker's isolated Node container for verification. The local runner and the hosted AI path use Codex for sandboxed commands. [Hosted setup](../../docs/DEPLOY.md#2-prepare-the-github-demo)
+
 Set `PRAVAH_FIX_ENGINE=ai`, `PRAVAH_FIX_PROVIDER=openai`, and `PRAVAH_FIX_MODEL` to the approved model ID, then configure Codex authentication. `PRAVAH_FIX_ENGINE` defaults to `deterministic`. A missing provider also selects the deterministic engine.
 
 Provider evaluation, **tested, not implemented**

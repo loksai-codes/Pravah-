@@ -17,6 +17,7 @@ import {
   runCommand,
   sandboxCommand,
   scanSnapshot,
+  stageContainerTools,
   verifyFix,
   type RunCommand,
   type Sandbox,
@@ -49,6 +50,8 @@ export interface FixOptions {
   logPath?: string;
   env?: NodeJS.ProcessEnv;
   run?: RunCommand;
+  /** Trusted scanner and package-manager payload for the hosted deterministic runner. */
+  hostedVerifierPath?: string;
 }
 export interface FixAttempt {
   check: FixCheck;
@@ -115,6 +118,9 @@ export async function fixRepo(
   try {
     attempt.engine = fixEngine(env);
     const config = attempt.engine === 'ai' ? fixConfig(check, env) : undefined;
+    const containerTools = config ? undefined : options.hostedVerifierPath;
+    if (containerTools === '')
+      throw new Error('The hosted verifier payload is missing.');
     attempt.model = config?.model ?? null;
     attempt.effort = config?.effort ?? null;
     const deadline = started + (config?.timeoutMs ?? 420_000);
@@ -160,12 +166,15 @@ export async function fixRepo(
       run,
       codexHome,
       prismaEnginesDir: env.PRAVAH_PRISMA_ENGINES_DIR,
+      container: containerTools !== undefined,
     };
-    const probe = await sandboxCommand(sandbox, process.execPath, [
-      '--version',
-    ]);
-    if (probe.code !== 0 || probe.stopped)
-      throw new Error(explainCommand('The offline Codex sandbox', probe));
+    if (!sandbox.container) {
+      const probe = await sandboxCommand(sandbox, process.execPath, [
+        '--version',
+      ]);
+      if (probe.code !== 0 || probe.stopped)
+        throw new Error(explainCommand('The offline Codex sandbox', probe));
+    }
     if (config) {
       const install = await prepareDependencies(
         sandbox,
@@ -239,6 +248,7 @@ export async function fixRepo(
     await git(repo, ['worktree', 'add', target, branch], gitContext);
     targetCreated = true;
     await mkdir(join(target, '.cache', 'pravah-tmp'), { recursive: true });
+    if (containerTools) await stageContainerTools(target, containerTools);
     const reinstall = await prepareDependencies(
       sandbox,
       patched,
@@ -259,6 +269,10 @@ export async function fixRepo(
       gitContext,
     );
     candidateCreated = true;
+    if (containerTools) {
+      await mkdir(join(candidate, '.cache', 'pravah-tmp'), { recursive: true });
+      await stageContainerTools(candidate, containerTools);
+    }
 
     const verification = await verifyFix({
       check,
@@ -347,11 +361,11 @@ export async function fixRepo(
 function safeReason(message: string) {
   const first = message.split('\n')[0];
   if (first.startsWith('Unsupported pattern: ')) return first.slice(0, 300);
-  return /^(?:Set PRAVAH_FIX_MODEL|Fix time and token|The target|Pass the root|Git (?:rev-parse|config|worktree|ls-files|diff|add|symbolic-ref|update-ref|write-tree|-c) |Invalid base commit|A tracked |A repository file|Repository inspection |The worktree |The patch |Potential credentials|Baseline scanner|PV-0[1-4] is absent|Pravah check |The offline Codex sandbox |A lockfile is required|Unsupported package manager|Offline dependency install |Codex |Dependency preparation |Verification commands )/.test(
+  return /^(?:Set PRAVAH_FIX_MODEL|Fix time and token|The target|Pass the root|Git (?:rev-parse|config|worktree|ls-files|diff|add|symbolic-ref|update-ref|write-tree|-c) |Invalid base commit|A tracked |A repository file|Repository inspection |The worktree |The patch |Potential credentials|Baseline scanner|PV-0[1-4] is absent|Pravah check |The offline Codex sandbox |The hosted verifier |A lockfile is required|Unsupported package manager|Offline dependency install |Codex |Dependency preparation |Verification commands )/.test(
     first,
   )
     ? first.slice(0, 300)
     : 'The fix attempt failed while preparing, running or verifying the candidate.';
 }
 
-export { fixCheckSchema, type FixCheck } from './config.js';
+export { fixCheckSchema, fixEngine, type FixCheck } from './config.js';

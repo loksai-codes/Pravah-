@@ -22,6 +22,22 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Prepare hosted deterministic verification
+        env:
+          PRAVAH_FIX_ENGINE: deterministic
+        run: bash worker/scripts/prepare-hosted-fix.sh
+      - name: Verify a hosted deterministic PV-01 fix without Codex
+        run: |
+          if command -v codex >/dev/null; then
+            echo "::error::Codex CLI is present after deterministic setup"
+            exit 1
+          fi
+          fixture="$(mktemp -d)"
+          git archive HEAD demo/chaicart | tar -x -C "$fixture" --strip-components=2
+          git -C "$fixture" init --quiet
+          git -C "$fixture" add .
+          git -C "$fixture" -c user.name=Pravah -c user.email=pravah@localhost commit --quiet -m 'test: stage ChaiCart fixture'
+          node worker/scripts/smoke-hosted-fix.mjs "$fixture"
       - name: Package the Amplify deployment
         working-directory: apps/web
         run: npx --yes @aws-amplifygen3/adapter-nextjs@1.1.0

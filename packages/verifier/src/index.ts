@@ -5,7 +5,14 @@ import {
   type CommandResult,
   type RunCommand,
 } from './command.js';
-import { packageScript, type Manifest, type Sandbox } from './sandbox.js';
+import { containerTools } from './container.js';
+import { join } from 'node:path';
+import {
+  packageScript,
+  sandboxCommand,
+  type Manifest,
+  type Sandbox,
+} from './sandbox.js';
 
 const id = z.enum([
   'PV-01',
@@ -68,15 +75,24 @@ export async function scanSnapshot(
   cwd: string,
   deadline: number,
   run: RunCommand,
+  sandbox?: Sandbox,
 ): Promise<Snapshot> {
-  const scan = await run({
-    program: process.execPath,
-    args: [fileURLToPath(new URL('./scan-entry.js', import.meta.url)), cwd],
-    cwd,
-    env: commandEnvironment(),
-    timeoutMs: deadline - Date.now(),
-    capture: true,
-  });
+  const scan = sandbox?.container
+    ? await sandboxCommand(
+        sandbox,
+        'node',
+        [join(containerTools(cwd), 'dist', 'scan-entry.js'), cwd],
+        {},
+        true,
+      )
+    : await run({
+        program: process.execPath,
+        args: [fileURLToPath(new URL('./scan-entry.js', import.meta.url)), cwd],
+        cwd,
+        env: commandEnvironment(),
+        timeoutMs: deadline - Date.now(),
+        capture: true,
+      });
   if (scan.code !== 0 || scan.stopped)
     throw new Error(explainCommand('Pravah check', scan));
   try {
@@ -172,7 +188,10 @@ export async function verifyFix({
   const test = await packageScript(sandbox, manager, 'test');
   if (test.code !== 0 || test.stopped)
     return { verified: false, reason: explainCommand('Tests', test) };
-  const after = await scanSnapshot(scanCwd, sandbox.deadline, sandbox.run);
+  const after = await scanSnapshot(scanCwd, sandbox.deadline, sandbox.run, {
+    ...sandbox,
+    cwd: scanCwd,
+  });
   return decideVerification(check, before, after, typecheck, test);
 }
 
@@ -195,3 +214,4 @@ export {
   type Manifest,
   type Sandbox,
 } from './sandbox.js';
+export { hostedVerifierImage, stageContainerTools } from './container.js';

@@ -18,6 +18,7 @@ import {
   type CommandResult,
   type RunCommand,
 } from './command.js';
+import { containerCommand, containerTools } from './container.js';
 
 export const networkOff = 'sandbox_workspace_write.network_access=false';
 export const workspaceRoots = 'sandbox_workspace_write.writable_roots=[]';
@@ -33,6 +34,7 @@ export interface Sandbox {
   codexHome: string;
   executable?: string;
   prismaEnginesDir?: string;
+  container?: boolean;
 }
 
 const workspaceCache = (cwd: string) => join(cwd, '.cache', 'pravah-tmp');
@@ -80,7 +82,38 @@ export function sandboxCommand(
   program: string,
   args: readonly string[],
   packageEnv: NodeJS.ProcessEnv = {},
+  capture = false,
 ): Promise<CommandResult> {
+  const offlineEnv = {
+    CI: '1',
+    NEXT_TELEMETRY_DISABLED: '1',
+    CHECKPOINT_DISABLE: '1',
+    npm_config_offline: 'true',
+    npm_config_audit: 'false',
+    npm_config_fund: 'false',
+    npm_config_update_notifier: 'false',
+    YARN_ENABLE_NETWORK: '0',
+  };
+  if (sandbox.container) {
+    const scratch = workspaceCache(sandbox.cwd);
+    return containerCommand(
+      sandbox,
+      program,
+      args,
+      {
+        ...offlineEnv,
+        ...packageEnv,
+        HOME: scratch,
+        TEMP: scratch,
+        TMP: scratch,
+        TMPDIR: scratch,
+        PATH:
+          join(containerTools(sandbox.cwd), 'node_modules', '.bin') +
+          ':/usr/local/bin:/usr/bin:/bin',
+      },
+      capture,
+    );
+  }
   const command: Command = {
     program: sandbox.executable ?? 'codex',
     cwd: sandbox.cwd,
@@ -89,16 +122,10 @@ export function sandboxCommand(
     env: {
       ...workspaceEnvironment(sandbox.cwd),
       CODEX_HOME: sandbox.codexHome,
-      CI: '1',
-      NEXT_TELEMETRY_DISABLED: '1',
-      CHECKPOINT_DISABLE: '1',
-      npm_config_offline: 'true',
-      npm_config_audit: 'false',
-      npm_config_fund: 'false',
-      npm_config_update_notifier: 'false',
-      YARN_ENABLE_NETWORK: '0',
+      ...offlineEnv,
       ...packageEnv,
     },
+    capture,
   };
   return sandbox.run(command);
 }
@@ -140,18 +167,34 @@ function runPackage(sandbox: Sandbox, manager: Manager, args: string[]) {
   if (manager === 'pnpm') {
     // Use the pinned JavaScript entry directly. The Windows native launcher
     // needs a writeable global operation lock even for offline installs.
-    const pnpmPackage = createRequire(import.meta.url).resolve('pnpm');
-    const pnpm = join(dirname(pnpmPackage), 'bin', 'pnpm.cjs');
+    const pnpm = sandbox.container
+      ? join(
+          containerTools(sandbox.cwd),
+          'node_modules',
+          'pnpm',
+          'bin',
+          'pnpm.cjs',
+        )
+      : join(
+          dirname(createRequire(import.meta.url).resolve('pnpm')),
+          'bin',
+          'pnpm.cjs',
+        );
     const cache = workspaceCache(sandbox.cwd);
-    return sandboxCommand(sandbox, process.execPath, [pnpm, ...args], {
-      npm_config_store_dir: join(cache, 'pnpm-store'),
-      npm_config_cache_dir: join(cache, 'pnpm-cache'),
-      npm_config_state_dir: join(cache, 'pnpm-state'),
-      npm_config_manage_package_manager_versions: 'false',
-      ...(args[0] === 'run' && sandbox.prismaEnginesDir
-        ? prismaEnginePaths(sandbox.cwd)
-        : {}),
-    });
+    return sandboxCommand(
+      sandbox,
+      sandbox.container ? 'node' : process.execPath,
+      [pnpm, ...args],
+      {
+        npm_config_store_dir: join(cache, 'pnpm-store'),
+        npm_config_cache_dir: join(cache, 'pnpm-cache'),
+        npm_config_state_dir: join(cache, 'pnpm-state'),
+        npm_config_manage_package_manager_versions: 'false',
+        ...(args[0] === 'run' && sandbox.prismaEnginesDir
+          ? prismaEnginePaths(sandbox.cwd)
+          : {}),
+      },
+    );
   }
   if (process.platform !== 'win32')
     return sandboxCommand(sandbox, manager, args);
@@ -264,7 +307,9 @@ export async function prepareDependencies(
       process.env;
     const defaultDataDir = {
       darwin: join(homedir(), 'Library', 'pnpm'),
-      win32: LOCALAPPDATA ? join(LOCALAPPDATA, 'pnpm') : join(homedir(), '.pnpm'),
+      win32: LOCALAPPDATA
+        ? join(LOCALAPPDATA, 'pnpm')
+        : join(homedir(), '.pnpm'),
     };
     const dataDir =
       PNPM_HOME ??
