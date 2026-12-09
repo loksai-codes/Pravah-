@@ -2,158 +2,99 @@
 
 # Pravah
 
-### प्रवाह · "flow"
+### See where your users’ data flows — and fix it before it leaks.
 
-**See where your users' data flows — and fix it before it leaks.**
+**Code-linked privacy engineering for Indian startups.** Scan supported TypeScript apps, map personal-data flows, review DPDP-related findings, and prepare fixes that are tested before a human reviews the pull request.
 
-An AI privacy engineer for Indian startups.
+[![Status: early access](https://img.shields.io/badge/status-early%20access-2E7D74)](docs/DEMO.md)
+[![Node.js 20.19+](https://img.shields.io/badge/Node.js-20.19%2B-14232A?logo=nodedotjs)](https://nodejs.org/)
+[![pnpm 10.34.5](https://img.shields.io/badge/pnpm-10.34.5-F69220?logo=pnpm&logoColor=white)](package.json)
+[![Built with Codex](https://img.shields.io/badge/built%20with-Codex-412991?logo=openai&logoColor=white)](evidence/README.md)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![AWS ap-southeast-2](https://img.shields.io/badge/AWS-ap--southeast--2%20(Sydney)-FF9900?logo=amazonwebservices&logoColor=white)
-![Built with Codex](https://img.shields.io/badge/built%20with-Codex-412991?logo=openai&logoColor=white)
-![Status: in development](https://img.shields.io/badge/status-in%20development-yellow)
+[Product tour](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Security model](docs/THREATS.md) · [Local setup](#-run-it-locally)
 
 </div>
 
-> [!NOTE]
-> Pravah is in early development. The reproducible demo scans and fixes the local ChaiCart fixture. The hosted preview is limited to one allowlisted public ChaiCart repository. [Demo walkthrough](docs/DEMO.md)
+> [!IMPORTANT]
+> Pravah creates **engineering readiness evidence**. It is **not legal advice**, does not determine whether an organization complies with the DPDP Act or Rules, and is not a compliance certificate. Check mappings need legal review.
 
-## Contents
+---
 
-- [What is Pravah?](#what-is-pravah)
-- [Why now](#why-now)
-- [How it works](#how-it-works)
-- [Features](#features)
-- [The eight checks](#the-eight-checks)
-- [Built on AWS Amplify](#built-on-aws-amplify)
-- [Tech stack](#tech-stack)
-- [Repository structure](#repository-structure)
-- [Quick start](#quick-start)
-- [Built with Codex: the lifecycle](#built-with-codex-the-lifecycle)
-- [Model and reasoning-effort discipline](#model-and-reasoning-effort-discipline)
-- [Roadmap](#roadmap)
-- [Security and privacy](#security-and-privacy)
-- [Not legal advice](#not-legal-advice)
-- [Contributing](#contributing)
-- [License](#license)
-- [Acknowledgements](#acknowledgements)
+## At a glance
 
-## What is Pravah?
+Pravah is a developer tool for teams that need a code-level view of personal data: where it enters an application, where it is stored, and which logs or third-party services receive it. It scans **supported TypeScript repositories using Next.js or Express and Prisma**, then connects code evidence to eight checks (`PV-01`–`PV-08`).
 
-Pravah statically traces supported personal-data flows in TypeScript repositories using Next.js or Express with Prisma. It produces an inventory, a source → store → sink map, and an engineering readiness report. It can prepare local tested branches for four supported findings. The hosted integration is scoped to public ChaiCart, with the dashboard and database in Sydney (`ap-southeast-2`).
+The local ChaiCart demo exercises the workflow end to end. The hosted preview is currently restricted to **one allowlisted public ChaiCart repository**. It is an early product, not a general-purpose scanner or hosted private-repository service.
 
-## Why now
+<div align="center">
 
-India's DPDP Rules were notified in **November 2025** with an **18-month phased timeline**. Penalties reach ₹250 crore for failed security safeguards ([PIB backgrounder](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf)).
+![Pravah scan dashboard in light mode](docs/screenshots/scan-light-desktop.png)
 
-## How it works
+*A scan brings readiness, check coverage, a bounded data-flow view, and code evidence together.*
+
+</div>
+
+## How the workflow runs
 
 ```mermaid
 flowchart LR
-  A["Connect<br/>GitHub App"] --> B["Scan<br/>ts-morph"]
-  B --> C["Classify<br/>deterministic rules"]
-  C --> D["Map<br/>source → store → sink"]
-  D --> E["Check<br/>PV-01..PV-08"]
-  E --> F["Fix<br/>patch + tests"]
-  F --> G["Verify<br/>typecheck, tests, re-scan"]
+  A[Connect GitHub repo] --> B[Scan supported TypeScript]
+  B --> C[Classify fields]
+  C --> D[Map sources → stores → sinks]
+  D --> E[Run PV-01 … PV-08]
+  E --> F{Supported fix?}
+  F -->|Yes| G[Generate isolated candidate]
+  G --> H[Typecheck, tests, re-scan]
+  H --> I[Independent behavior checks for PV-02 … PV-04]
+  I --> J[Draft pull request]
+  J --> K[Human review and merge]
+  F -->|No| L[Show finding and code evidence]
 ```
 
-1. **Connect:** sign in with GitHub and install the Pravah GitHub App on one repo.
-2. **Scan:** an ephemeral job clones the repo and extracts Prisma fields, routes, form handlers, logger calls, SDK calls and outbound HTTP.
-3. **Classify** with deterministic rules. The CLI also supports explicit opt-in OpenAI classification.
-4. **Map:** Pravah builds a flow graph from **sources** (forms, APIs) to **stores** (tables) to **sinks** (logs, analytics, payment and email processors, exports).
-5. **Check:** a rule engine runs eight DPDP-related checks. Each finding cites the related duty, plus the file and line.
-6. **Fix:** Pravah generates a deterministic patch and tests for supported findings on a `pravah/fix-*` branch.
-7. **Verify** with target typecheck, tests and a clean re-scan. Hosted publication creates a draft PR and a **Pravah verifier** check after verification. Independent target CI remains open. [Evaluation](docs/EVALUATION.md#resolved)
+1. **Connect.** Sign in with GitHub and grant the Pravah GitHub App access to a repository. Hosted onboarding is limited to the public ChaiCart demo.
+2. **Scan.** Static extractors inspect supported TypeScript and Prisma shapes. They collect metadata and bounded evidence; the product does not execute the scanned application.
+3. **Map and check.** Review sources, stores, processor and logging sinks, the checks that ran, file locations, unsupported coverage, and scan limitations.
+4. **Fix when supported.** A fix starts from the scanned commit and prepares a separate `pravah/fix-*` branch. PV-01 through PV-04 have supported deterministic fixes; other findings remain review items.
+5. **Verify before publication.** Typecheck, target tests, a clean re-scan, and for PV-02 through PV-04 independent behavior checks must pass before the fix can be marked verified. When the extra safety checks cannot pass, the candidate is published as a draft marked **needs human review**, with the reason.
+6. **Review and merge.** Pravah opens a pull request; a person decides whether to merge. Pravah does not merge fixes.
 
-**What Pravah will never do:** declare a company "compliant", give legal opinions, or merge code without a human.
+The hosted path queues jobs through GitHub Actions. It reports clear outcomes for queued, running, verified, failed, stale, quota-limited, and interrupted work. If an eligible run is interrupted after publication begins, use **Recover fix** to reconcile the existing branch, check, or pull request; use **Fix** to start a new attempt when the previous one failed before publication or the finding is still open.
 
-## Features
+## Checks and fix support
 
-| | Feature |
-| --- | --- |
-| ▸ | GitHub sign-in and GitHub App install |
-| ▸ | Repo scan with progress and history |
-| ▸ | Personal-data inventory with file/line evidence and confidence |
-| ▸ | Flow map view (source → store → sink) |
-| ▸ | Dashboard HTML and JSON reports, with additional Markdown output in the CLI |
-| ▸ | Local verified fix branches for PV-01 through PV-04 |
-| ▸ | Before and after scores in the local ChaiCart verifier |
+| Check | What it looks for | Current action |
+| --- | --- | --- |
+| **PV-01** | Personal fields passed to loggers | Deterministic redaction fix for supported patterns |
+| **PV-02** | Missing user-bound erasure path | Deterministic endpoint; requires independent user-isolation behavior checks |
+| **PV-03** | Missing user-bound data export | Deterministic endpoint; requires independent user-isolation behavior checks |
+| **PV-04** | Collection without a consent or purpose record | Deterministic consent record; requires independent behavior checks |
+| **PV-05** | Personal fields sent to known third-party processors | Flag for review; recognition is limited to configured SDKs and supported code shapes |
+| **PV-06** | Child or age data without an identified parental-consent flow | Flag for review |
+| **PV-07** | Missing log-retention configuration | Flag for review |
+| **PV-08** | Missing incident or breach runbook | Report a template recommendation |
 
-The PR guardrail Action is **Milestone 7**. PDF export, the labelled benchmark and a dashboard review queue remain planned.
+The report shows which checks ran and whether coverage is unknown or incomplete. For example, **processor flows through SDKs outside the known list may not be detected**. An absent finding does not prove that a codebase has no privacy risk. See the [check catalogue](docs/CHECKS.md) for detection scope and the [specification](docs/SPEC.md) for acceptance criteria.
 
-## The eight checks
+### Bounded graphs and honest scores
 
-| ID | Check | Related DPDP duty | Auto-fix in MVP |
-| --- | --- | --- | --- |
-| PV-01 | PII in plaintext logs | Reasonable security safeguards | ✓ redaction middleware |
-| PV-02 | No erasure path | Rights of the Data Principal (erasure) | ✓ erase endpoint |
-| PV-03 | No data-access export | Rights of the Data Principal (access) | ✓ export endpoint |
-| PV-04 | Collection without consent record | Notice and consent | ✓ consent table + middleware |
-| PV-05 | Third-party processors receive PII | Processor accountability | ✗ listed in report |
-| PV-06 | Child data without parental consent | Verifiable parental consent | ✗ flagged |
-| PV-07 | No log retention setting | Security safeguards (log retention) | ✗ flagged |
-| PV-08 | No breach runbook | Breach intimation | ◐ template only |
+Hosted scan results keep at most **300 flow edges** and **500 fields**, prioritizing evidence relevant to findings. The map opens on a finding-centered trace; a full map is available only when the graph is small and complete. A truncated graph is labelled, and missing edges are not presented as proof that a flow does not exist.
 
-The full catalogue is in [docs/CHECKS.md](docs/CHECKS.md). The legal wording is pending lawyer review.
+Readiness is an engineering summary of the checks and evidence available to that scan. Read it alongside its check results, unknown coverage, and limitations. **It is not a compliance certificate.**
 
-## Built on AWS Amplify
+## Run it locally
 
-The Sydney preview uses **AWS Amplify Gen 3 Basic** for the Next.js dashboard, webhook, API routes and managed PostgreSQL. The organization permits Amplify only in Sydney. The hosted integration dispatches jobs for one allowlisted public ChaiCart repository to GitHub Actions runners outside India. A live sign-in through verified PR smoke test is pending. Mumbai hosting and a Fargate worker for private repositories remain roadmap items. [Preview landing page](https://preview-xe66--pravah.amplify.app/) · [Deployment instructions](docs/DEPLOY.md) · [Architecture](docs/ARCHITECTURE.md)
+### Prerequisites
 
-Scans and supported PV-01 through PV-04 fixes run without model credentials by default. Model usage requires explicit configuration.
+- Node.js **20.19 or newer** (use Node 22.12+ for the dashboard and managed Prisma runtime)
+- Corepack and the pnpm version pinned in [`package.json`](package.json) (`10.34.5`)
+- Docker, if you want the local PostgreSQL-backed dashboard and seeded browser tests
 
-## Tech stack
-
-| Area | Choice |
-| --- | --- |
-| Language | TypeScript (Node.js 22.12+ for the dashboard and managed database adapter) |
-| Frontend | Next.js (App Router), Tailwind, React Flow |
-| Auth | Auth.js with GitHub OAuth |
-| Code analysis | ts-morph (TypeScript compiler API), Prisma DMMF parser |
-| Fixes | Deterministic ts-morph transforms, offline Codex sandbox, optional OpenAI via `codex exec` |
-| GitHub | GitHub App via Octokit; GitHub Actions |
-| Data | Amplify managed PostgreSQL and Prisma ORM; ChaiCart uses SQLite |
-| Testing | Vitest, Playwright, scanner extractor tests, prompt-injection fixtures |
-| Hosting and jobs | AWS Amplify Gen 3 Basic, Docker Compose for local Postgres, GitHub Actions for demo jobs |
-| Monitoring | Amplify and GitHub Actions logs |
-
-## Repository structure
-
-The Action and infrastructure placeholders are identified below.
-
-```
-pravah/
-├─ AGENTS.md                 # rules Codex follows in this repo
-├─ .agents/skills/           # reusable Codex skills
-├─ docs/                     # problem, spec, architecture, threats, checks, ADRs
-├─ evidence/                 # Codex Evidence Pack: one entry per Codex task
-├─ apps/
-│  ├─ web/                   # Next.js dashboard and API routes on Amplify
-│  └─ api/                   # Shared GitHub and worker protocol helpers
-├─ packages/
-│  ├─ scanner/               # ts-morph extractors
-│  ├─ classifier/            # Rule-based field labels and optional OpenAI
-│  ├─ graph/                 # source → store → sink flow graph
-│  ├─ checks/                # PV-01..PV-08 as YAML + evaluators
-│  ├─ fixer/                 # deterministic fixes and optional Codex agents
-│  ├─ verifier/              # local typecheck, tests and re-scan
-│  └─ db/                    # Prisma schema and migrations
-├─ worker/                   # Local and hosted demo job runners
-├─ action/                   # Placeholder for the Milestone 7 PR guardrail
-├─ infra/                    # Placeholder for planned AWS CDK stacks
-└─ demo/chaicart/            # Demo store with eight planted gaps
-```
-
-## Quick start
+### Install and verify the workspace
 
 ```bash
-# Prerequisites: Node.js 22.12+ and Corepack
 git clone https://github.com/loksai-codes/Pravah-.git
 cd Pravah-
 corepack enable
-pnpm --version
 pnpm install --frozen-lockfile
 pnpm build
 pnpm lint
@@ -161,93 +102,132 @@ pnpm typecheck
 pnpm test
 ```
 
-Corepack selects the version in `package.json`. To use the local dashboard, configure GitHub OAuth, start local PostgreSQL, apply migrations and start the web app at [http://localhost:3000](http://localhost:3000). ChaiCart has a separate install and SQLite setup. [Dashboard setup](docs/GITHUB_APP_SETUP.md#run-locally) · [ChaiCart setup](demo/chaicart/README.md)
+### Scan the demo app
 
-Scan and check ChaiCart from the workspace root after building:
+Build the workspace, then run the CLI from the repository root:
 
-```sh
+```bash
 node packages/cli/dist/index.js scan demo/chaicart --out inventory.json
+node packages/cli/dist/index.js check demo/chaicart --format json --out report.json
 node packages/cli/dist/index.js check demo/chaicart --format html --out report.html
 ```
 
-See the [CLI README](packages/cli/README.md) for report formats and optional model classification, and the [scanner README](packages/scanner/README.md) for the inventory fields.
+The CLI can also write Markdown reports. See the [CLI guide](packages/cli/README.md) for options, output formats, and explicitly opt-in classification. The [scanner guide](packages/scanner/README.md) describes extracted evidence.
 
-Use `node packages/cli/dist/index.js fix <repoPath> --check PV-01` to prepare a verified local fix branch for a standalone Git repository. [Fixer setup](packages/fixer/README.md) · [Recorded ChaiCart run](docs/DEMO.md)
+### Run ChaiCart
 
-## Built with Codex: the lifecycle
+```bash
+cd demo/chaicart
+pnpm install --frozen-lockfile
+pnpm db:seed   # optional; creates fictional local data
+pnpm dev
+```
 
-Every stage leaves a dated artifact in the repo and an entry in the [Evidence Pack](evidence/README.md).
+Open [http://127.0.0.1:3001](http://127.0.0.1:3001). ChaiCart uses a local SQLite database. Use fictional signup and checkout details only. See [demo setup](demo/chaicart/README.md) and the [planted issues](demo/chaicart/PLANTED_ISSUES.md).
 
-| # | Stage | Days | Doc | Evidence |
-| --- | --- | --- | --- | --- |
-| 1 | Understand | 1–3 | [PROBLEM.md](docs/PROBLEM.md) | [entries](evidence/stage-index.md) |
-| 2 | Specify | 4 | [SPEC.md](docs/SPEC.md) | [entries](evidence/stage-index.md) |
-| 3 | Plan | 5 | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [THREATS.md](docs/THREATS.md) | [entries](evidence/stage-index.md) |
-| 4 | Build | 6–18 | [AGENTS.md](AGENTS.md) | [entries](evidence/stage-index.md) |
-| 5 | Test | 19–21 | [SPEC.md](docs/SPEC.md) | [entries](evidence/stage-index.md) |
-| 6 | Review | 22 | [REVIEW.md](docs/REVIEW.md) | [entries](evidence/stage-index.md) |
-| 7 | Deploy | 23–25 | [COSTS.md](docs/COSTS.md) | [entries](evidence/stage-index.md) |
-| 8 | Automate | 26–28 | [ROADMAP.md](docs/ROADMAP.md) | [entries](evidence/stage-index.md) |
+### Prepare a local fix
 
-The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+From the workspace root, build first and pass a standalone Git repository path:
 
-## Model and reasoning-effort discipline
+```bash
+node packages/cli/dist/index.js fix demo/chaicart --check PV-01
+```
 
-The table describes the model and effort policy for optional or planned model-assisted work. Verification uses deterministic typecheck, target tests and a re-scan.
+The fixer creates a `pravah/fix-*` branch in the target repository, verifies the supported change, and leaves publication and merge to a human. Consult the [fixer guide](packages/fixer/README.md) for its sandbox requirements and supported patterns.
 
-| Task | Model tier | Effort |
-| --- | --- | --- |
-| Field classifier | Small, fast | low |
-| Ambiguity resolver | Frontier | medium |
-| Report writer | Frontier | medium |
-| Fix agent: log redaction | Frontier coding | medium |
-| Fix agent: export / erase endpoints | Frontier coding | high |
-| Fix agent: consent record | Frontier coding | high |
-| Verifier | None (deterministic) | — |
-| PR guardrail | None (small model only to explain a failure) | low |
+### Run the dashboard and browser tests
 
-The Evidence Pack lists the Codex surface, model and effort where session metadata or maintainer notes establish them. [Evidence index](evidence/stage-index.md) · [Model policy](AGENTS.md#model-and-reasoning-effort-policy)
+The dashboard needs a development database, GitHub App OAuth settings, and the environment listed in [GitHub App setup](docs/GITHUB_APP_SETUP.md). For the seeded UI tests, use a dedicated local test database, apply migrations and seed it, then install Chromium:
 
-## Roadmap
+```bash
+pnpm install --frozen-lockfile
+docker compose up -d --wait
+pnpm --filter @pravah/db migrate
+pnpm --filter @pravah/db seed
+pnpm --filter @pravah/web exec playwright install chromium
+pnpm --filter @pravah/web exec playwright test
+```
 
-- [ ] Stage 1 Understand: CTO interviews, labelled benchmark
-- [ ] Stage 2 Specify: PV-01..PV-08 acceptance criteria and fixtures
-- [ ] Stage 3 Plan: architecture, threat model, CDK skeleton
-- [ ] Stage 4 Build: scanner, classifier, graph, checks, fix agents, verifier, dashboard, ChaiCart
-- [ ] Stage 5 Test: unit, E2E, scanner extractor tests, prompt-injection tests
-- [ ] Stage 6 Review: independent security review
-- [ ] Stage 7 Deploy: `v1.0.0` on Amplify
-- [ ] Stage 8 Automate: Milestone 7 guardrail Action, nightly re-scan, review automation
+The browser tests use development-only seeded authentication and simulated fix completion. They do not perform a live GitHub OAuth or publication flow. See [local dashboard setup](docs/GITHUB_APP_SETUP.md#run-locally) for required variables and the complete configuration steps. **Never put credentials in the repository or browser-visible variables.**
 
-**Targets:** precision ≥ 0.85 and recall ≥ 0.75 on the benchmark; ≥ 70% of fix PRs green on first run; scan under 2 minutes for a 50k-line repo.
+## Hosted demo and deployment
 
-## Security and privacy
+The preview dashboard and managed PostgreSQL database run on **AWS Amplify Gen 3 in Sydney (`ap-southeast-2`)**. The organization currently restricts Amplify to Sydney. Hosted demo jobs run on GitHub-hosted runners outside India and are limited to the allowlisted public ChaiCart repository. This is not an India-resident processing path.
 
-Pravah handles other companies' source code, so it holds itself to a higher bar than the apps it scans. The full threat model is in [docs/THREATS.md](docs/THREATS.md).
+Deterministic hosted verification does not need the Codex CLI or model credentials. It prepares dependencies from the lockfile, then runs Prisma generation, typecheck, tests, and re-scan in a digest-pinned Node container with networking disabled, an unprivileged user, restricted mounts, and resource limits. AI fixes are opt-in and use a separate sandbox path.
 
-- **GitHub App.** Installation tokens are short-lived and scoped to one repo. Contents write is used only to push `pravah/fix-*` branches. Approval and required-check enforcement on the two repositories remains open. [ADR 0003](docs/adr/0003-github-app-permissions.md) · [Evaluation](docs/EVALUATION.md#resolved)
-- **Ephemeral code:** the demo runner deletes its public ChaiCart checkout after the job and returns structured evidence metadata.
-- **Data location:** the app and database are hosted in Sydney, Australia. GitHub-hosted demo processing occurs outside India. Only explicitly enabled AI mode sends fix context to OpenAI.
-- **Encryption.** The hosted preview uses HTTPS.
-- **Secrets:** Amplify environment secrets and a separate spend-capped GitHub Actions model key. Keep both out of source, browser bundles, and logs.
-- **Prompt-injection defence:** repo content is data, never instructions; fixtures in CI; secrets scrubbed before model calls.
-- **Agents never merge:** fix agents push only to `pravah/fix-*` branches; a human merges.
+For the current environment's setup, migration, secret, and rollback instructions, read [DEPLOY.md](docs/DEPLOY.md). Do not deploy from this README's local commands.
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+## Architecture at a glance
 
-## Not legal advice
+```mermaid
+flowchart TB
+  Dev[Developer] -->|OAuth and review| Web[Next.js dashboard<br/>Amplify Gen 3 · Sydney]
+  Web --> DB[(Managed PostgreSQL<br/>Prisma)]
+  GH[GitHub App and repository] <--> Web
+  Web -->|authenticated job dispatch| Actions[GitHub Actions hosted worker]
+  Actions -->|read source / publish candidate PR| GH
+  Actions -->|bounded evidence and result| Web
+  Actions --> Verify[Docker verification container<br/>network disabled]
+  Verify -->|typecheck · tests · re-scan| Actions
+  Web --> SSM[AWS Parameter Store<br/>GitHub App signing key]
+```
 
-> [!IMPORTANT]
-> Pravah produces **engineering readiness evidence**. It is **not legal advice** and does not certify compliance with the DPDP Act, the DPDP Rules or any other law. Check-to-duty mappings are pending lawyer review. Consult a qualified lawyer for legal questions.
+The current deployment, trust boundaries, data model, and trade-offs are described in [ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [ADRs](docs/adr/). The system stores repository and scan metadata, findings, bounded graph evidence, fix lifecycle data, and audit events. Review the [privacy page](apps/web/app/privacy/page.tsx) and [threat model](docs/THREATS.md) before connecting a repository.
+
+## Project map
+
+| Path | Responsibility |
+| --- | --- |
+| [`apps/web`](apps/web) | Next.js dashboard, user actions, reports, and hosted API routes |
+| [`apps/api`](apps/api) | Shared GitHub, webhook, and worker protocol logic |
+| [`packages/scanner`](packages/scanner) | Static TypeScript and Prisma extraction |
+| [`packages/classifier`](packages/classifier) | Deterministic data-field labels and optional model classification |
+| [`packages/graph`](packages/graph) | Source → store → sink graph construction |
+| [`packages/checks`](packages/checks) | PV-01 through PV-08 metadata and evaluators |
+| [`packages/fixer`](packages/fixer) | Deterministic transformations and optional AI fixer |
+| [`packages/verifier`](packages/verifier) | Candidate verification and isolated container execution |
+| [`packages/db`](packages/db) | Prisma schema, migrations, and database helpers |
+| [`packages/cli`](packages/cli) | Local `scan`, `check`, and `fix` commands |
+| [`worker`](worker) | Local and hosted job runners |
+| [`demo/chaicart`](demo/chaicart) | Deliberately vulnerable Next.js demo application |
+| [`docs`](docs) | Product specification, checks, architecture, security, and runbooks |
+| [`evidence`](evidence) | Dated work records and lifecycle index |
+
+## Engineering checks
+
+Run the workspace checks before opening a pull request:
+
+```bash
+pnpm build
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm --filter @pravah/db check:migrations
+```
+
+The web Playwright suite requires a migrated, seeded PostgreSQL test database and Chromium. CI also exercises worker and hosted verification paths. See [AGENTS.md](AGENTS.md) for package commands, coding rules, security requirements, and contribution workflow.
+
+## Scope and roadmap
+
+**Supported today:** static analysis of selected TypeScript + Next.js/Express + Prisma shapes; eight rule-based checks; deterministic fixes for a bounded set of PV-01 through PV-04 patterns; local CLI workflow; hosted public ChaiCart demo.
+
+**Not provided:** runtime traffic inspection, complete framework or SDK coverage, private-repository hosted service, legal advice, a compliance determination, or automatic merging. The PR guardrail, broader framework support, labelled accuracy benchmark, and general private-repo hosting are roadmap work. Product status and open decisions are tracked in the [project documentation](docs/PROJECT_DOCUMENTATION.md), [roadmap](docs/ROADMAP.md), and [open questions](docs/OPEN_QUESTIONS.md).
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), and the [Code of Conduct](CODE_OF_CONDUCT.md). Every new extractor, check, or fixer needs positive and negative fixtures. Database changes need matching forward migrations in both migration histories. Never include secrets, customer source files, or personal data in commits or evidence.
 
-## License
+To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 
-Copyright © 2026 Loksai Palyam. [MIT License](LICENSE)
+Pravah is released under the [MIT License](LICENSE). Copyright © 2026 Loksai Palyam.
 
-## Acknowledgements
+---
 
-Built for the **GeeksforGeeks × OpenAI "Build with Codex"** challenge ([rules](https://www.geeksforgeeks.org/build-with-codex-access-code)).
+<div align="center">
+
+**Pravah maps engineering evidence. Your team owns the decision.**
+
+[Demo walkthrough](docs/DEMO.md) · [Check catalogue](docs/CHECKS.md) · [Threat model](docs/THREATS.md) · [License](LICENSE)
+
+</div>
