@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ArrowRight, Clock3, FolderGit2, GitBranch, Play, RefreshCw, UserRound } from 'lucide-react';
 import { getDb } from '@pravah/db';
 import { z } from 'zod';
 import { currentUser, mockAuth, signIn, signOut } from '../../lib/auth';
+import { displayStatus } from '../../lib/demo';
+import { Button, Card, Footer, GitHubMark, Header, ScanTime, ScoreRing, StatusPill } from '../ui';
 
 export default async function Repos() {
   const user = await currentUser();
@@ -11,30 +14,47 @@ export default async function Repos() {
   const repos = await db.repo.findMany({ where: { userId: user.id }, orderBy: { fullName: 'asc' },
     include: { scans: { orderBy: { createdAt: 'desc' }, take: 1 } } });
   const slug = z.string().regex(/^[a-z0-9-]+$/).safeParse(process.env.GITHUB_APP_SLUG);
-  return <main className="shell">
-    <nav className="flex justify-between"><Link href="/">Pravah</Link>
-      <form action={async () => { 'use server'; await signOut({ redirectTo: '/' }); }}><button className="link">Sign out</button></form>
-    </nav>
-    <div className="mt-10 flex flex-wrap items-center justify-between gap-4">
-      <h1 className="heading">Repositories</h1>
-      <div className="flex flex-wrap items-center gap-4">
-        {slug.success && <a className="button" href={'https://github.com/apps/' + slug.data + '/installations/new'}>Connect repo</a>}
-        {!mockAuth && <form action={async () => { 'use server'; await signIn('github', { redirectTo: '/repos' }); }}>
-          <button className="link">Refresh GitHub access</button>
-        </form>}
-      </div>
-    </div>
-    {!repos.length && <p className="mt-6 text-slate-600">Connect a repository to run your first scan.</p>}
-    <ul className="mt-8 grid gap-4">
-      {repos.map((repo) => <li className="panel flex flex-wrap items-center justify-between gap-4" key={repo.id}>
-        <div><h2 className="font-semibold">{repo.fullName}</h2><p className="text-sm text-slate-600">{repo.defaultBranch}</p></div>
-        <div className="flex items-center gap-4">
-          {repo.scans[0] && <Link className="link" href={'/scans/' + repo.scans[0].id}>View latest scan</Link>}
-          <form action="/api/actions" method="post"><input type="hidden" name="action" value="scan" />
-            <input type="hidden" name="id" value={repo.id} /><button className="button">Run scan</button></form>
+  const connectUrl = slug.success ? 'https://github.com/apps/' + slug.data + '/installations/new' : null;
+
+  return <>
+    <Header><span className="avatar" aria-label="Signed-in account" role="img"><UserRound size={17} aria-hidden="true" /></span>
+      <form action={async () => { 'use server'; await signOut({ redirectTo: '/' }); }}><Button variant="secondary">Sign out</Button></form>
+    </Header>
+    <main className="shell dashboard" id="main">
+      <div className="page-header">
+        <div><p className="eyebrow">Workspace</p><h1 className="heading">Repositories</h1><p>Run privacy scans and review readiness evidence for your connected code.</p></div>
+        <div className="page-actions">
+          {!mockAuth && <form action={async () => { 'use server'; await signIn('github', { redirectTo: '/repos' }); }}>
+            <Button variant="secondary"><RefreshCw size={16} aria-hidden="true" /> Refresh GitHub access</Button>
+          </form>}
+          {!!repos.length && connectUrl && <a className="button button-primary" href={connectUrl}><GitHubMark /> Connect repo</a>}
         </div>
-      </li>)}
-    </ul>
-    <Link className="link mt-8 inline-block" href="/privacy">Privacy and account</Link>
-  </main>;
+      </div>
+      {repos.length ? <ul className="repo-grid">
+        {repos.map((repo) => {
+          const scan = repo.scans[0];
+          return <li key={repo.id}><Card className="repo-card">
+            <div className="repo-top"><span className="icon-tile"><FolderGit2 size={22} aria-hidden="true" /></span><StatusPill status={scan ? displayStatus(scan) : undefined} /></div>
+            <h2>{repo.fullName}</h2>
+            <p className="meta-line"><GitBranch size={15} aria-hidden="true" /><code>{repo.defaultBranch}</code></p>
+            <div className="repo-readiness">
+              <div><p className="meta-label">Last scan</p><p className="meta-line"><Clock3 size={15} aria-hidden="true" />{scan ? <ScanTime value={scan.finishedAt ?? scan.createdAt} /> : 'No scans yet'}</p></div>
+              <div><p className="meta-label">Readiness</p><ScoreRing score={scan?.score ?? null} small /></div>
+            </div>
+            <div className="repo-actions">
+              {scan && <Link className="link icon-link" href={'/scans/' + scan.id}>View latest scan <ArrowRight size={16} aria-hidden="true" /></Link>}
+              <form action="/api/actions" method="post"><input type="hidden" name="action" value="scan" />
+                <input type="hidden" name="id" value={repo.id} /><Button><Play size={15} aria-hidden="true" /> Run scan</Button></form>
+            </div>
+          </Card></li>;
+        })}
+      </ul> : <Card className="empty-state">
+        <span className="icon-tile"><FolderGit2 size={24} aria-hidden="true" /></span>
+        <h2>Connect your first repo</h2>
+        <p>Once a repository is connected, you can run your first privacy scan here.</p>
+        {connectUrl && <a className="button button-primary" href={connectUrl}><GitHubMark /> Connect repo</a>}
+      </Card>}
+    </main>
+    <Footer />
+  </>;
 }

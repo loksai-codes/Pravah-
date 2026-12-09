@@ -5,5 +5,5 @@ import Home from './page';
 vi.mock('../lib/auth', () => ({ mockAuth: false, signIn: vi.fn() }));
 
 it('renders the dashboard landing page', () => {
-  expect(renderToStaticMarkup(<Home />)).toContain('See where personal data flows.');
+  expect(renderToStaticMarkup(<Home />)).toContain('See where your users’ data flows');
 });
