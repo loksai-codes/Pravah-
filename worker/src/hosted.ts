@@ -1,8 +1,8 @@
-import { join } from 'node:path';
 import { demoJobId, demoToken, jobKind, jobResult, maxResultBytes, publication, scanResult, sha } from '@pravah/api';
-import { fixCheckSchema, fixRepo } from '@pravah/fixer';
+import { fixCheckSchema } from '@pravah/fixer';
 import { z } from 'zod';
 import { git, scanResultFor, withClone } from './index.js';
+import { HostedFixFailure, verifyHostedFix } from './hosted-fix.js';
 
 const target = z.object({ commit: sha, checkId: fixCheckSchema, file: z.string().max(500),
   line: z.number().int().positive(), explanation: z.string().max(500) });
@@ -47,19 +47,13 @@ async function run() {
     const result = await withClone(repo, input.token, async (path) => {
       phase = kind === 'scan' ? 'scan the demo repository' : 'prepare the verified fix';
       if (kind === 'scan') return { status: 'scan', report: scanResult.parse(await scanResultFor(path)) };
-      const commitSha = sha.parse(await git(path, ['rev-parse', 'HEAD']));
       const finding = target.parse(input.target);
-      if (commitSha !== finding.commit) throw new Error('Run a fresh scan.');
-      await git(path, ['remote', 'remove', 'origin']);
-      const fix = await fixRepo(path, {
-        check: finding.checkId, logPath: join(path, '.git', 'pravah-attempt.jsonl'),
-        hostedVerifierPath: process.env.PRAVAH_HOSTED_VERIFIER_PATH ?? '',
-        env: { ...process.env, PRAVAH_FIX_TIMEOUT_MS: '420000', PRAVAH_FIX_TOKEN_BUDGET: '120000' },
-      });
-      if (!fix.verified || !fix.branch || !fix.commit) throw new Error('Fix verification failed.');
+      const fix = await verifyHostedFix(path, finding, [secret, input.token, process.env.CODEX_API_KEY ?? '']);
+      const commitSha = finding.commit;
+      phase = 'confirm the scanned base';
       const remote = 'https://github.com/' + input.repo + '.git';
       const head = await git(path, ['ls-remote', '--exit-code', '--refs', '--', remote, 'refs/heads/' + input.base], input.token);
-      if (head.split('\t')[0] !== commitSha) throw new Error('Run a fresh scan.');
+      if (head.split('\t')[0] !== commitSha) throw new HostedJobFailure('ChaiCart advanced since the scan. Run a fresh scan.');
       const reservation = publication.parse({ commit: fix.commit, base: input.base, baseCommit: commitSha,
         model: fix.model, engine: fix.engine, effort: fix.effort });
       phase = 'request authorization to publish the fix';
@@ -77,7 +71,9 @@ async function run() {
     if (Buffer.byteLength(encoded) > maxResultBytes) throw new HostedJobFailure('The job result exceeds the size limit.');
     body = encoded;
   } catch (error) {
-    processingFailure = error instanceof HostedJobFailure ? error : new HostedJobFailure(`The worker could not ${phase}.`);
+    processingFailure = error instanceof HostedJobFailure || error instanceof HostedFixFailure
+      ? new HostedJobFailure(error.message)
+      : new HostedJobFailure(`The worker could not ${phase}.`);
   }
   let completion: Response | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {

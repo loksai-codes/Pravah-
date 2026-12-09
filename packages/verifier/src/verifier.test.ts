@@ -191,7 +191,11 @@ describe('verification decision', () => {
           'prisma-engines',
           process.platform === 'win32' ? 'schema-engine.exe' : 'schema-engine',
         ),
-        PRISMA_QUERY_ENGINE_LIBRARY: join(cache, 'prisma-engines', 'query-engine.node'),
+        PRISMA_QUERY_ENGINE_LIBRARY: join(
+          cache,
+          'prisma-engines',
+          'query-engine.node',
+        ),
       },
     });
   });
@@ -205,5 +209,31 @@ describe('verification decision', () => {
       timeoutMs: 120,
     });
     expect(result.stopped).toBe('timeout');
+  });
+
+  it('captures a bounded stdout and stderr tail only on a failed diagnostic run', async () => {
+    const command = {
+      program: process.execPath,
+      args: [
+        '-e',
+        'process.stdout.write("prefix" + "x".repeat(9000) + "failure-tail"); process.exitCode = 9',
+      ],
+      cwd: process.cwd(),
+      env: commandEnvironment(),
+      timeoutMs: 10_000,
+    };
+    const failed = await runCommand({ ...command, captureTail: true });
+    expect(failed.code).toBe(9);
+    expect(failed.stdout).toBe('');
+    expect(failed.outputTail).toContain('failure-tail');
+    expect(failed.outputTail).not.toContain('prefix');
+    expect(failed.outputTail?.length).toBeLessThanOrEqual(8192);
+    const stderr = await runCommand({
+      ...command,
+      args: ['-e', 'process.stderr.write("error-tail"); process.exitCode = 9'],
+      captureTail: true,
+    });
+    expect(stderr.outputTail).toBe('error-tail');
+    expect((await runCommand(command)).outputTail).toBeUndefined();
   });
 });

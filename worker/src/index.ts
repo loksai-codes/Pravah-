@@ -40,7 +40,7 @@ export async function git(cwd: string, args: string[], token?: string) {
 
 export async function withClone<T>(
   repo: Pick<Repo, 'fullName' | 'defaultBranch'>,
-  token: string,
+  token: string | undefined,
   task: (path: string) => Promise<T>,
 ) {
   if (!/^[\w-]+\/[\w.-]+$/.test(repo.fullName)) throw new Error('Invalid repository.');

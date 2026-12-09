@@ -22,6 +22,15 @@ fi
 store="$RUNNER_TEMP/pravah-pnpm-store"
 pnpm --dir demo/chaicart install --store-dir "$store" --frozen-lockfile --ignore-scripts --ignore-pnpmfile
 prisma_engines="$(node worker/scripts/fetch-demo-prisma-engines.mjs)"
+
+# The public demo can have a different lockfile than the embedded fixture.
+# Fetch only its lockfile into a standalone directory, without repo config or hooks.
+[[ "$PRAVAH_DEMO_REPO" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$ ]]
+source_dir="$(mktemp -d)"
+trap 'rm -rf -- "$source_dir"' EXIT
+git clone --depth 1 --single-branch --no-checkout -- "https://github.com/$PRAVAH_DEMO_REPO.git" "$source_dir/clone"
+git -C "$source_dir/clone" show HEAD:pnpm-lock.yaml > "$source_dir/pnpm-lock.yaml"
+pnpm --dir "$source_dir" fetch --store-dir "$store" --frozen-lockfile --ignore-scripts --ignore-pnpmfile
 echo "PRAVAH_PNPM_STORE_DIR=$store" >> "$GITHUB_ENV"
 echo "PRAVAH_PRISMA_ENGINES_DIR=$prisma_engines" >> "$GITHUB_ENV"
 

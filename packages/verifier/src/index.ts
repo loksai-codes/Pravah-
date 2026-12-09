@@ -167,6 +167,7 @@ export async function verifyFix({
   manifest,
   manager,
   scanCwd = sandbox.cwd,
+  onPhase,
 }: {
   check: CheckId;
   before: Snapshot;
@@ -174,6 +175,7 @@ export async function verifyFix({
   manifest: Manifest;
   manager: 'pnpm' | 'npm' | 'yarn';
   scanCwd?: string;
+  onPhase?: (phase: 'typecheck' | 'tests' | 're-scan') => void;
 }): Promise<Verification> {
   for (const script of ['typecheck', 'test'] as const) {
     if (!manifest.scripts[script]?.trim())
@@ -182,12 +184,15 @@ export async function verifyFix({
         reason: 'Missing package.json ' + script + ' script.',
       };
   }
+  onPhase?.('typecheck');
   const typecheck = await packageScript(sandbox, manager, 'typecheck');
   if (typecheck.code !== 0 || typecheck.stopped)
     return { verified: false, reason: explainCommand('Typecheck', typecheck) };
+  onPhase?.('tests');
   const test = await packageScript(sandbox, manager, 'test');
   if (test.code !== 0 || test.stopped)
     return { verified: false, reason: explainCommand('Tests', test) };
+  onPhase?.('re-scan');
   const after = await scanSnapshot(scanCwd, sandbox.deadline, sandbox.run, {
     ...sandbox,
     cwd: scanCwd,

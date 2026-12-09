@@ -9,6 +9,7 @@ export interface Command {
   timeoutMs: number;
   input?: string;
   capture?: boolean;
+  captureTail?: boolean;
   onLine?: (line: string) => string | undefined;
 }
 
@@ -16,6 +17,7 @@ export interface CommandResult {
   code: number | null;
   stdout: string;
   stopped?: string;
+  outputTail?: string;
 }
 
 export type RunCommand = (command: Command) => Promise<CommandResult>;
@@ -72,6 +74,12 @@ export const runCommand: RunCommand = async (command) => {
     let pending = '';
     let stopped: string | undefined;
     const decoder = new StringDecoder('utf8');
+    let tailOutput = Buffer.alloc(0);
+    const tailBytes = 8192;
+    function collectTail(chunk: Buffer) {
+      if (!command.captureTail) return;
+      tailOutput = Buffer.concat([tailOutput, chunk]).subarray(-tailBytes);
+    }
 
     function stop(reason: string) {
       if (stopped) return;
@@ -101,6 +109,7 @@ export const runCommand: RunCommand = async (command) => {
     process.on('SIGINT', cancel);
     process.on('SIGTERM', cancel);
     child.stdout.on('data', (chunk: Buffer) => {
+      collectTail(chunk);
       if (stopped) return;
       const text = decoder.write(chunk);
       if (command.capture) {
@@ -111,7 +120,7 @@ export const runCommand: RunCommand = async (command) => {
       lines(text);
     });
     // Drain stderr without returning tool output that may contain repository data.
-    child.stderr.resume();
+    child.stderr.on('data', collectTail);
     child.stdin.on('error', () => {
       /* the child can exit before consuming the prompt */
     });
@@ -125,7 +134,14 @@ export const runCommand: RunCommand = async (command) => {
       const tail = decoder.end();
       lines(tail, true);
       if (command.capture && !stopped) stdout += tail;
-      resolve({ code, stdout, stopped });
+      resolve({
+        code,
+        stdout,
+        stopped,
+        ...(command.captureTail && (code !== 0 || stopped)
+          ? { outputTail: tailOutput.toString('utf8') }
+          : {}),
+      });
     });
     child.stdin.end(command.input);
   });
