@@ -120,3 +120,24 @@ it('refuses to publish if the recorded branch now points to another commit', asy
   expect(await finishHostedFix(fix.id, 'owner')).toBe('conflict');
   expect(mocks.publish).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['without a behaviour record', {}, 'Independent behaviour tests did not run for this fix.'],
+  ['after failed behaviour tests', { reviewReason: 'Erasure changed another user\u2019s records.' }, 'Erasure changed another user\u2019s records.'],
+])('publishes an erasure fix %s as a draft for human review and does not mark it verified', async (_case, stored, reason) => {
+  mocks.lookup.mockResolvedValue({ ...fix, ...stored, behaviourVerified: false, finding: { ...fix.finding, checkId: 'PV-02' } });
+  expect(await finishHostedFix(fix.id, 'owner')).toBe('verified');
+  expect(mocks.publish).toHaveBeenCalledWith('publish-scope', expect.objectContaining({ review: reason }),
+    expect.any(Function), expect.any(AbortSignal));
+  expect(mocks.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+    status: 'verified', verified: false, prUrl,
+  }) }));
+});
+
+it('marks an erasure fix verified only after its independent behaviour tests passed', async () => {
+  mocks.lookup.mockResolvedValue({ ...fix, reviewReason: null, behaviourVerified: true, finding: { ...fix.finding, checkId: 'PV-02' } });
+  expect(await finishHostedFix(fix.id, 'owner')).toBe('verified');
+  expect(mocks.publish).toHaveBeenCalledWith('publish-scope', expect.objectContaining({ review: undefined }),
+    expect.any(Function), expect.any(AbortSignal));
+  expect(mocks.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ verified: true }) }));
+});

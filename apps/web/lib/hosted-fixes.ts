@@ -1,4 +1,4 @@
-import { canWritePublicRepo, FixPublicationConflict, githubRead, installationToken, publishHostedFix, runMs, sha } from '@pravah/api';
+import { behaviourNotRun, canWritePublicRepo, fixReviewReason, FixPublicationConflict, githubRead, installationToken, publishHostedFix, runMs, sha } from '@pravah/api';
 import { getDb, type Prisma, type Repo } from '@pravah/db';
 import { z } from 'zod';
 import { allowedRepo, displayStatus } from './demo';
@@ -35,6 +35,9 @@ export async function finishHostedFix(id: string, recoveryOwner?: string) {
   const fix = await hostedFix(db, id);
   if (!fix) return 'missing';
   const { finding, branch, publicationCommit: commit, publicationBase: base } = fix;
+  // Fail closed: an erasure, export or consent fix without a passed behaviour record is published for human review.
+  const reviewReason = fixReviewReason(finding.checkId, null) === null || fix.behaviourVerified ? null :
+    fix.reviewReason ?? behaviourNotRun;
   const { repo, commitSha } = finding.scan;
   if (!allowedRepo(repo) || (recoveryOwner && repo.userId !== recoveryOwner)) return 'missing';
   if (fix.status === 'verified' && fix.prUrl) return 'verified';
@@ -85,6 +88,7 @@ export async function finishHostedFix(id: string, recoveryOwner?: string) {
     const prUrl = await publishHostedFix(await installationToken(repo, 'publish', signal), {
       fullName: repo.fullName, branch, base, commit, evidenceCommit: commitSha, publicationId: id,
       checkId: finding.checkId, explanation: finding.explanation, file: finding.file, line: finding.line,
+      review: reviewReason ?? undefined,
     }, async (kind) => {
       if (kind === 'pull') {
         const current = ref.safeParse(await githubRead(readToken, repoRef + base.split('/').map(encodeURIComponent).join('/'), signal));
@@ -92,7 +96,7 @@ export async function finishHostedFix(id: string, recoveryOwner?: string) {
       }
       await checkAccess();
     }, signal);
-    return await record({ status: 'verified', verified: true, prUrl, finishedAt: new Date(), interruptedAt: null }, 'fix.verified') ? 'verified' : 'pending';
+    return await record({ status: 'verified', verified: reviewReason === null, prUrl, finishedAt: new Date(), interruptedAt: null }, 'fix.verified') ? 'verified' : 'pending';
   } catch (error) {
     if (!(error instanceof FixAccessRevoked || error instanceof FixPublicationConflict)) throw error;
     await record({ status: 'failed', finishedAt: new Date(), interruptedAt: new Date(),

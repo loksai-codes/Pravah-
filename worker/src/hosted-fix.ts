@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { fixRepo, type FixCheck } from '@pravah/fixer';
+import type { fixFailureCode } from '@pravah/api';
+import type { z } from 'zod';
 import {
   runCommand,
   type Command,
@@ -9,7 +11,11 @@ import {
 } from '@pravah/verifier';
 import { git } from './index.js';
 
-export class HostedFixFailure extends Error {}
+export class HostedFixFailure extends Error {
+  constructor(message: string, readonly code?: z.infer<typeof fixFailureCode>) {
+    super(message);
+  }
+}
 
 // Only selected tool diagnostics are emitted. Test names, source excerpts,
 // stack traces and arbitrary output from repository scripts stay private.
@@ -87,6 +93,7 @@ export async function verifyHostedFix(
   if (commitSha !== target.commit)
     throw new HostedFixFailure(
       'Fix failed during checkout validation. ChaiCart advanced since the scan. Run a fresh scan.',
+      'stale-base',
     );
   await git(path, ['remote', 'remove', 'origin']);
 
@@ -123,7 +130,8 @@ export async function verifyHostedFix(
     },
   });
   if (!result.verified || !result.branch || !result.commit) {
-    const reason = result.reason.startsWith('Unsupported pattern:')
+    const unsupported = result.reason.startsWith('Unsupported pattern:');
+    const reason = unsupported
       ? 'The deterministic patch did not match the supported repository shape.'
       : result.reason;
     const details = failed
@@ -140,6 +148,7 @@ export async function verifyHostedFix(
       : [];
     throw new HostedFixFailure(
       ['Fix failed during ' + phase + '. ' + reason, ...details].join('\n'),
+      unsupported ? 'unsupported-pattern' : undefined,
     );
   }
   return { ...result, branch: result.branch, commit: result.commit };

@@ -1,11 +1,12 @@
 import type { Evidence } from '@pravah/scanner';
 import type { ReadinessReport } from './index.js';
+import { coverageScope } from './coverage.js';
 
 export type ReportFormat = 'json' | 'md' | 'html';
 const states = {
   open: 'Open',
-  closed: 'Closed',
-  not_applicable: 'Not applicable',
+  closed: 'No finding observed',
+  not_applicable: 'Applicability not established',
 };
 
 function readiness(report: ReadinessReport) {
@@ -47,6 +48,9 @@ function markdown(report: ReadinessReport) {
     '**Readiness:** ' + readiness(report),
     '',
     'Readiness is the share of applicable checks with no open finding in this scan.',
+    coverageScope.scope,
+    ...coverageScope.limitations,
+    coverageScope.certificate,
     '',
     'Scanner ' +
       markdownText(report.scannerVersion) +
@@ -132,7 +136,9 @@ code { overflow-wrap: anywhere; }
 <h1>Pravah readiness report — ${e(report.repository)}</h1>
 <p>${e(report.disclaimer)}</p>
 <div class="summary"><strong>${e(readiness(report))}</strong><br>
-Readiness is the share of applicable checks with no open finding in this scan.</div>
+Readiness is the share of applicable checks with no open finding in this scan.<br>
+${e(coverageScope.scope)} ${e(coverageScope.certificate)}
+<ul>${coverageScope.limitations.map((item) => '<li>' + e(item) + '</li>').join('')}</ul></div>
 <p>Scanner ${e(report.scannerVersion)}${report.commitSha ? ' · Commit <code>' + e(report.commitSha) + '</code>' : ''}</p>
 <h2>Checks evaluated</h2>
 <table><thead><tr><th scope="col">Check</th><th scope="col">What was checked</th><th scope="col">Status</th></tr></thead><tbody>
@@ -174,7 +180,7 @@ ${
 export function renderReport(report: ReadinessReport, format: ReportFormat) {
   switch (format) {
     case 'json':
-      return JSON.stringify(report, null, 2) + '\n';
+      return JSON.stringify({ ...report, coverage: coverageScope }, null, 2) + '\n';
     case 'md':
       return markdown(report);
     case 'html':

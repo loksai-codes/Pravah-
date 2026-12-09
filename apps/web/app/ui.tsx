@@ -71,6 +71,7 @@ const statuses = {
   verified: [CircleCheck, 'Verified', 'success'],
   failed: [CircleX, 'Failed', 'high'],
   interrupted: [TriangleAlert, 'Interrupted', 'medium'],
+  review: [TriangleAlert, 'Needs human review', 'medium'],
 } as const;
 
 export function StatusPill({ status, prefix }: { status?: string; prefix?: string }) {

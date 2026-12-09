@@ -2,15 +2,19 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, Download, GitCommitHorizontal, GitPullRequest } from 'lucide-react';
 import { z } from 'zod';
+import { maxStoredEdges } from '@pravah/api';
 import { currentUser } from '../../../lib/auth';
 import { ownedScan } from '../../../lib/scans';
 import { recordId } from '../../../lib/security';
-import { FlowMap } from './map';
+import { FlowTraces } from './map';
 import { RefreshStatus } from './refresh';
 import { displayStatus, hostedJobs } from '../../../lib/demo';
 import { Button, Card, checkTitles, Footer, GitHubMark, Header, ScanTime, ScoreRing, severities, SeverityBadge, StatusPill } from '../../ui';
+import { ScanCoverage } from '../../scan-coverage';
+import { noticeText } from '../../../lib/notices';
+import { storedGraph } from '../../../lib/flow-traces';
 
-const graph = z.array(z.object({ id: z.string(), label: z.string(), kind: z.enum(['source', 'store', 'sink']) }));
+const evidenceLocations = z.array(z.object({ file: z.string(), line: z.number().int() }));
 const messages: Record<string, string> = {
   queued: 'Waiting for a worker to start the scan.',
   running: 'The worker is scanning your repository. Results will appear here.',
@@ -24,7 +28,9 @@ const fixMessages: Record<string, string> = {
   interrupted: 'The attempt was interrupted. Recover it to continue.',
 };
 
-export default async function ScanPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ScanPage({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<{ notice?: string }>;
+}) {
   const id = recordId.safeParse((await params).id);
   if (!id.success) notFound();
   const user = await currentUser();
@@ -33,7 +39,8 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   if (!scan) notFound();
   const active = (status?: string) => status === 'queued' || status === 'running';
   const status = displayStatus(scan);
-  const nodes = graph.safeParse(scan.graphNodes);
+  const diagram = storedGraph(scan.graphNodes, scan.edges, scan.graphTruncated, maxStoredEdges);
+  const notice = noticeText((await searchParams).notice);
   return <>
     <Header />
     <main className="shell dashboard scan-dashboard" id="main">
@@ -43,6 +50,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
         <StatusPill status={status} prefix="Scan" />
       </div>
       {(active(status) || scan.findings.some(({ fixes }) => fixes[0] && active(displayStatus(fixes[0])))) && <RefreshStatus />}
+      {notice && <p className="notice mb-4" role="status">{notice}</p>}
       {messages[status] && <Card><p role="status">{messages[status]}</p></Card>}
       {status === 'verified' && <>
         <Card className="scan-summary">
@@ -60,13 +68,18 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
             <a className="button button-secondary" href={'/api/reports/' + scan.id + '?format=json'}><Download size={16} aria-hidden="true" /> Download JSON</a>
           </div>
         </Card>
+        <Card className="mt-4"><ScanCoverage value={scan.coverage} /></Card>
         <section className="panel scan-section"><h2>Data-flow map</h2>
-          <FlowMap nodes={nodes.success ? nodes.data : []} edges={scan.edges} />
+          <FlowTraces {...diagram} findings={scan.findings.map(({ id, checkId, file, line, evidence }) => {
+            const parsed = evidenceLocations.safeParse(evidence);
+            return { id, label: checkId + ' · ' + (checkTitles[checkId] ?? checkId),
+              evidence: [{ file, line }, ...(parsed.success ? parsed.data : [])] };
+          })} />
         </section>
         <section className="panel scan-section"><h2>Findings</h2>
           {scan.findings.length ? <ul className="finding-list">{scan.findings.map((finding) => {
             const fix = finding.fixes[0];
-            const fixStatus = fix && displayStatus(fix);
+            const fixStatus = fix && (displayStatus(fix) === 'verified' && fix.reviewReason ? 'review' : displayStatus(fix));
             const href = 'https://github.com/' + scan.repo.fullName + '/blob/' + scan.commitSha + '/' +
               finding.file.split('/').map(encodeURIComponent).join('/') + '#L' + finding.line;
             return <li className="finding" key={finding.id}>
@@ -80,11 +93,13 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
                 {fix && <div className="fix-status" role="status">
                   <StatusPill status={fixStatus} prefix="Fix" />
                   {fix.engine && <span className="meta-label">({fix.engine === 'ai' ? 'AI' : 'deterministic'})</span>}
-                  {fixStatus && fixMessages[fixStatus] && <p>{fixMessages[fixStatus]}</p>}
+                  {fixStatus === 'review' ? <p>Pravah opened this pull request as a draft labelled “needs human review”. Independent behaviour tests did not confirm that it affects only the signed-in user: {fix.reviewReason} Review the change and test it against real data before merging.</p> :
+                    fixStatus === 'failed' && noticeText(fix.failureCode) ? <p>{noticeText(fix.failureCode)}</p> :
+                    fixStatus && fixMessages[fixStatus] && <p>{fixMessages[fixStatus]}</p>}
                 </div>}
                 {fix?.prUrl && <a className="link icon-link" href={fix.prUrl}><GitHubMark /> View PR</a>}
                 {(hostedJobs || scan.repo.canFix) && ['PV-01', 'PV-02', 'PV-03', 'PV-04'].includes(finding.checkId) &&
-                  (!fix || fixStatus === 'failed' || fixStatus === 'interrupted') && <form action="/api/actions" method="post">
+                  (!fix || fixStatus === 'failed' && !noticeText(fix.failureCode) || fixStatus === 'interrupted') && <form action="/api/actions" method="post">
                     <input type="hidden" name="action" value="fix" /><input type="hidden" name="id" value={finding.id} />
                     <Button><GitPullRequest size={16} aria-hidden="true" />{fixStatus === 'interrupted' ? 'Recover fix' : 'Fix'}</Button>
                   </form>}

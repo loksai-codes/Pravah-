@@ -183,7 +183,14 @@ export function buildFlowGraph(
           connect(source, sink, reference, [source.evidence, sink.evidence]);
         }
       }
-      if (candidates.length === 0) {
+      if (candidates.length === 0 && sink.sink.personalReferences?.includes(reference)) {
+        sink.observedFields.push({
+          reference,
+          category: 'contact',
+          confidence: 0.9,
+          reason: sink.sink.service + ' receives this value as a recipient address.',
+        });
+      } else if (candidates.length === 0) {
         sink.observedFields.push({
           reference,
           ...classifyField({

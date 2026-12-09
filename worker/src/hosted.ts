@@ -53,9 +53,9 @@ async function run() {
       phase = 'confirm the scanned base';
       const remote = 'https://github.com/' + input.repo + '.git';
       const head = await git(path, ['ls-remote', '--exit-code', '--refs', '--', remote, 'refs/heads/' + input.base], input.token);
-      if (head.split('\t')[0] !== commitSha) throw new HostedJobFailure('ChaiCart advanced since the scan. Run a fresh scan.');
+      if (head.split('\t')[0] !== commitSha) throw new HostedFixFailure('ChaiCart advanced since the scan. Run a fresh scan.', 'stale-base');
       const reservation = publication.parse({ commit: fix.commit, base: input.base, baseCommit: commitSha,
-        model: fix.model, engine: fix.engine, effort: fix.effort });
+        model: fix.model, engine: fix.engine, effort: fix.effort, behaviour: fix.behaviour });
       phase = 'request authorization to publish the fix';
       const response = await request('PATCH', JSON.stringify(reservation));
       if (!response.ok) throw new HostedJobFailure(`Fix publication was rejected (HTTP ${response.status}).`);
@@ -71,6 +71,8 @@ async function run() {
     if (Buffer.byteLength(encoded) > maxResultBytes) throw new HostedJobFailure('The job result exceeds the size limit.');
     body = encoded;
   } catch (error) {
+    if (error instanceof HostedFixFailure && error.code)
+      body = JSON.stringify({ status: 'failed', failureCode: error.code });
     processingFailure = error instanceof HostedJobFailure || error instanceof HostedFixFailure
       ? new HostedJobFailure(error.message)
       : new HostedJobFailure(`The worker could not ${phase}.`);

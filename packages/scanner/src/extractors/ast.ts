@@ -164,6 +164,12 @@ export function origins(
   if (Node.isCallExpression(value) || Node.isNewExpression(value)) {
     return origins(value.getExpression(), analysis, next);
   }
+  if (Node.isConditionalExpression(value)) {
+    return [
+      ...origins(value.getWhenTrue(), analysis, next),
+      ...origins(value.getWhenFalse(), analysis, next),
+    ];
+  }
   if (
     Node.isBinaryExpression(value) &&
     [SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken].includes(

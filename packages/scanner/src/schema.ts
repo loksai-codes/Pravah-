@@ -69,6 +69,7 @@ const sink = evidenceSchema.extend({
   scopes: z.array(evidenceSchema).optional(),
   redactedPaths: z.array(z.string()).optional(),
   unredactedReferences: z.array(z.string()).optional(),
+  personalReferences: z.array(z.string()).optional(),
 });
 
 const read = evidenceSchema.extend({

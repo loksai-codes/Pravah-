@@ -103,6 +103,9 @@ const pullSnapshot = z.object({
   base: z.object({ ref: z.string(), sha }),
 });
 
+export const reviewLabel = 'needs human review';
+const reviewText = z.string().min(1).max(500);
+
 export async function publishFix(client: Octokit, input: {
   fullName: string;
   branch: string;
@@ -114,6 +117,8 @@ export async function publishFix(client: Octokit, input: {
   file: string;
   line: number;
   publicationId?: string;
+  /** Set when independent behaviour tests did not pass: publish a labelled draft for human review. */
+  review?: string;
 }, beforeWrite?: (kind: 'check' | 'pull') => Promise<void>) {
   const [owner, repo] = fullName.parse(input.fullName).split('/');
   const branch = z.string().regex(/^pravah\/fix-[a-z0-9-]+$/).parse(input.branch);
@@ -127,17 +132,34 @@ export async function publishFix(client: Octokit, input: {
   ];
   const pull = { owner, repo, head: branch, base: input.base, title: 'fix(privacy): address ' + input.checkId };
   const checkName = 'Pravah verifier';
+  const review = input.review === undefined ? undefined : reviewText.parse(input.review);
+  const conclusion = review === undefined ? 'success' : 'neutral';
+  const reviewNote = review === undefined ? [] : ['**Needs human review:** independent behaviour tests did not pass, ' +
+    'so Pravah does not mark this fix verified. ' + review];
   const publishCheck = () => client.checks.create({
-    owner, repo, name: checkName, head_sha: commit, status: 'completed', conclusion: 'success',
+    owner, repo, name: checkName, head_sha: commit, status: 'completed', conclusion,
     external_id: input.publicationId,
-    output: { title: 'Privacy fix verified', summary: 'Typecheck, tests, and privacy re-scan passed on scanned base `' + baseCommit + '`.' },
+    output: review === undefined
+      ? { title: 'Privacy fix verified', summary: 'Typecheck, tests, and privacy re-scan passed on scanned base `' + baseCommit + '`.' }
+      : { title: 'Needs human review', summary: 'Typecheck, tests, and privacy re-scan passed on scanned base `' + baseCommit +
+        '`, but independent behaviour tests did not pass. ' + review },
   });
+  // The label is a reviewer signal. The draft state, check result and body still carry it if labelling fails.
+  const label = async (issueNumber: number) => {
+    if (review === undefined) return;
+    try {
+      await client.issues.addLabels({ owner, repo, issue_number: issueNumber, labels: [reviewLabel] });
+    } catch { /* best effort */ }
+  };
   if (!input.publicationId) {
     await publishCheck();
-    const { data } = await client.pulls.create({ ...pull, body: [...detail,
-      'Verification passed: typecheck, tests, and privacy re-scan. The target finding closed and no new findings were observed.',
+    const { data } = await client.pulls.create({ ...pull, draft: review !== undefined, body: [...detail, ...reviewNote,
+      review === undefined
+        ? 'Verification passed: typecheck, tests, and privacy re-scan. The target finding closed and no new findings were observed.'
+        : 'Typecheck, tests, and privacy re-scan passed. The target finding closed and no new findings were observed.',
       'Not legal advice.',
     ].join('\n\n') });
+    await label(data.number);
     return data.html_url;
   }
 
@@ -147,7 +169,7 @@ export async function publishFix(client: Octokit, input: {
   let draft = previous && pullSnapshot.parse(previous);
   if (!draft) {
     await beforeWrite?.('pull');
-    const { data } = await client.pulls.create({ ...pull, draft: true, body: [...detail,
+    const { data } = await client.pulls.create({ ...pull, draft: true, body: [...detail, ...reviewNote,
       'Review the Pravah verifier check for the commit and scanned base it tested.',
       'Not legal advice.',
     ].join('\n\n') });
@@ -163,8 +185,9 @@ export async function publishFix(client: Octokit, input: {
   const existingChecks = await client.checks.listForRef({
     owner, repo, ref: commit, check_name: checkName, filter: 'all', app_id: Number(githubId.parse(process.env.GITHUB_APP_ID)),
   });
+  await label(Number(prUrl.slice(path.length)));
   const published = existingChecks.data.check_runs.some((run) =>
-    run.external_id === input.publicationId && run.conclusion === 'success');
+    run.external_id === input.publicationId && run.conclusion === conclusion);
   if (!published) {
     await beforeWrite?.('check');
     await publishCheck();

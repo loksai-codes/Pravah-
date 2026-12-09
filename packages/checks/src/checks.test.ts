@@ -99,13 +99,28 @@ describe('privacy check integration', () => {
   }, 20_000);
 });
 
+it('flags a Resend recipient built by a helper behind a conditional client', async () => {
+  const fixture = (name: string) =>
+    fileURLToPath(new URL('./__fixtures__/' + name + '/', import.meta.url));
+  const positive = await checkRepo(fixture('resend-recipient'), { env: {} });
+  const finding = positive.findings.find(({ checkId }) => checkId === 'PV-05');
+  expect(finding?.explanation).toContain('resend');
+  expect(finding?.file).toBe('src/send.ts');
+  const negative = await checkRepo(fixture('resend-subject-only'), { env: {} });
+  expect(negative.findings.some(({ checkId }) => checkId === 'PV-05')).toBe(false);
+  expect(negative.checks.find(({ id }) => id === 'PV-05')?.status).not.toBe('open');
+}, 20_000);
+
 it('renders JSON, Markdown and standalone HTML and escapes repository content', async () => {
   const report = await checkRepo(demo, { env: {} });
   report.repository = '<script>alert(1)</script>';
   const json = JSON.parse(renderReport(report, 'json'));
+  expect(json.coverage.limitations.join(' ')).toContain('fixed list');
+  expect(renderReport(report, 'md')).toContain('Not a compliance certificate.');
   expect(json.findings).toHaveLength(8);
   expect(renderReport(report, 'md')).toContain('## Human review');
   const html = renderReport(report, 'html');
+  expect(html).toContain('Not a compliance certificate.');
   expect(html).toContain('<!doctype html>');
   expect(html).toContain('@media print');
   expect(html).toContain('&lt;script&gt;');

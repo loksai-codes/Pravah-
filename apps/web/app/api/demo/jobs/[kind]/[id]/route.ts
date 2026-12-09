@@ -1,5 +1,5 @@
 import { getDb } from '@pravah/db';
-import { claimMs, demoJobId, demoToken, installationGrant, installationToken, jobKind, jobResult, maxResultBytes, publication, runMs, validBearer } from '@pravah/api';
+import { claimMs, demoJobId, fixReviewReason, demoToken, installationGrant, installationToken, jobKind, jobResult, maxResultBytes, publication, runMs, validBearer } from '@pravah/api';
 import { z } from 'zod';
 import { allowedRepo, hostedJobs } from '../../../../../../lib/demo';
 import { finishHostedFix, hostedFix, refreshFixAccess } from '../../../../../../lib/hosted-fixes';
@@ -96,13 +96,15 @@ export async function PATCH(request: Request, { params }: Context) {
   try {
     if (!await refreshFixAccess(repo, repo.user.githubId)) return respond(403);
     const branch = 'pravah/fix-' + id;
-    const { commit, base, baseCommit, ...metadata } = payload.data;
+    const { commit, base, baseCommit, behaviour, ...metadata } = payload.data;
+    const reviewReason = fixReviewReason(fix.finding.checkId, behaviour);
     if (commit === commitSha || baseCommit !== commitSha || base !== repo.defaultBranch) return respond(409);
     const grant = await installationGrant(repo, 'push');
     const reserved = await db.$transaction(async (tx) => {
       const updated = await tx.fixAttempt.updateMany({ where: {
         id, status: 'running', startedAt: { gt: new Date(Date.now() - runMs) }, publicationCommit: null,
-      }, data: { branch, publicationCommit: commit, publicationBase: base, pushGrantExpiresAt: grant.expiresAt, ...metadata } });
+      }, data: { branch, publicationCommit: commit, publicationBase: base, pushGrantExpiresAt: grant.expiresAt, reviewReason,
+        behaviourVerified: behaviour?.passed === true && reviewReason === null, ...metadata } });
       if (updated.count) await tx.auditLog.create({ data: { actor: repo.userId, target: id, action: 'fix.publication-reserved' } });
       return updated.count > 0;
     });
@@ -146,7 +148,8 @@ export async function PUT(request: Request, { params }: Context) {
       }
     }
     const updated = kind === 'scan' ? await tx.scan.updateMany({ where, data }) :
-      await tx.fixAttempt.updateMany({ where: { ...where, publicationCommit: null }, data });
+      await tx.fixAttempt.updateMany({ where: { ...where, publicationCommit: null },
+        data: { ...data, ...(result.status === 'failed' && result.failureCode ? { failureCode: result.failureCode } : {}) } });
     if (!updated.count) return respond(409);
     if (result.status === 'scan') {
       const { nodes, fields, edges, findings, ...summary } = result.report;

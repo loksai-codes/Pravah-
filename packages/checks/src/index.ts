@@ -154,3 +154,4 @@ export async function checkRepo(
 }
 
 export { renderReport, type ReportFormat } from './report.js';
+export { coverageScope } from './coverage.js';

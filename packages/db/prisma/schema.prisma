@@ -50,6 +50,8 @@ model Scan {
   finishedAt DateTime?
   interruptedAt DateTime?
   score      Float?
+  coverage   Json?
+  graphTruncated Boolean @default(false)
   graphNodes Json?
   fields     DataField[]
   edges      FlowEdge[]
@@ -120,6 +122,9 @@ model FixAttempt {
   publicationGeneration Int @default(0)
   prUrl      String?
   ciStatus   String?
+  failureCode String?
+  reviewReason String?
+  behaviourVerified Boolean @default(false)
   verified   Boolean   @default(false)
   model      String?
   engine     String?
@@ -127,6 +132,15 @@ model FixAttempt {
 
   @@index([findingId, createdAt])
   @@index([status, createdAt])
+}
+
+// GitHub webhook delivery IDs, kept for seven days so a replayed delivery is applied once.
+model WebhookDelivery {
+  id         String   @id
+  event      String
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
 }
 
 model AuditLog {

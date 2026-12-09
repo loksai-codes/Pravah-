@@ -40,7 +40,9 @@ afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
 it('checks the daily quota while holding the user lock and dispatches nothing at the cap', async () => {
   mocks.count.mockResolvedValue(3);
-  expect((await POST(request())).status).toBe(429);
+  const response = await POST(request());
+  expect(response.status).toBe(303);
+  expect(response.headers.get('location')).toBe(base + '/repos?notice=scan-quota');
   expect(mocks.lock).toHaveBeenCalledTimes(1);
   expect(mocks.count).toHaveBeenCalledWith({ where: {
     actor: 'owner', action: 'scan.queued', at: { gte: expect.any(Date) },

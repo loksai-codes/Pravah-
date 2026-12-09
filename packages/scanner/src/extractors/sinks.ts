@@ -4,6 +4,7 @@ import type { SinkFact } from '../schema.js';
 import {
   access,
   at,
+  enclosingFunction,
   FileAnalysis,
   key,
   literal,
@@ -20,6 +21,9 @@ export const sinkConfigSchema = z.object({
       name: z.string().min(1),
       modules: z.array(z.string().min(1)).min(1),
       methods: z.array(z.string().min(1)).min(1),
+      // Argument properties that carry personal data by the SDK's contract,
+      // such as an email recipient.
+      personal: z.array(z.string().min(1)).optional(),
     }),
   ),
 });
@@ -71,6 +75,32 @@ function referencePath(node: Node): string | undefined {
     const parent = referencePath(unwrap(member.receiver));
     return parent ? parent + '.' + member.name : member.name;
   }
+}
+
+// Local helpers often build an SDK payload. Follow their direct return values.
+function returnedValues(call: Node, analysis: FileAnalysis): Node[] {
+  if (!Node.isCallExpression(call)) return [];
+  const callee = unwrap(call.getExpression());
+  if (!Node.isIdentifier(callee)) return [];
+  const declaration = (
+    callee.getSymbol()?.getAliasedSymbol() ?? callee.getSymbol()
+  )?.getDeclarations()[0];
+  const initializer = analysis.value(callee);
+  const fn = Node.isFunctionDeclaration(declaration)
+    ? declaration
+    : initializer &&
+        (Node.isArrowFunction(initializer) ||
+          Node.isFunctionExpression(initializer))
+      ? initializer
+      : undefined;
+  if (!fn) return [];
+  const body = fn.getBody();
+  if (!body) return [];
+  if (!Node.isBlock(body)) return [body];
+  return body
+    .getDescendantsOfKind(SyntaxKind.ReturnStatement)
+    .filter((statement) => enclosingFunction(statement) === fn)
+    .flatMap((statement) => statement.getExpression() ?? []);
 }
 
 function references(
@@ -157,6 +187,8 @@ function references(
         if (payload) visit(payload);
       }
       if (call && valueTransforms.has(call.name)) visit(call.receiver);
+      for (const returned of returnedValues(value, analysis))
+        visit(returned, suffix, objectPath);
       return;
     }
     if (Node.isNewExpression(value)) {
@@ -269,6 +301,11 @@ export function extractSinks(
         redactedPaths: redactedPaths.length ? redactedPaths : undefined,
         unredactedReferences:
           unredacted.length < all.length ? unredacted : undefined,
+        personalReferences: sdk?.personal
+          ? unredacted.filter((reference) =>
+              sdk.personal?.includes(reference.split('.').at(-1) ?? ''),
+            )
+          : undefined,
         references: all,
       });
       break;

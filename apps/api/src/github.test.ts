@@ -1,6 +1,7 @@
 import { Octokit } from '@octokit/rest';
 import { afterEach, expect, it, vi } from 'vitest';
 import { canWritePublicRepo, publishFix } from './github.js';
+import { behaviourNotRun, fixReviewReason } from './demo.js';
 
 const input = {
   fullName: 'test/repo', branch: 'pravah/fix-01', base: 'main', commit: 'a'.repeat(40),
@@ -76,4 +77,31 @@ it.each(['head', 'base'] as const)('leaves a draft without a verifier claim if i
   expect(beforeWrite.mock.calls).toEqual([['pull']]);
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ draft: true, body: expect.not.stringContaining('Verification passed') }));
   expect(check).not.toHaveBeenCalled();
+});
+
+it('opens a labelled draft with a neutral check when behaviour tests did not pass', async () => {
+  const client = new Octokit();
+  const pulls = vi.spyOn(client.pulls, 'create').mockResolvedValue({
+    data: { html_url: 'https://github.com/test/repo/pull/3', number: 3 },
+  } as Awaited<ReturnType<typeof client.pulls.create>>);
+  const checks = vi.spyOn(client.checks, 'create').mockResolvedValue({} as Awaited<ReturnType<typeof client.checks.create>>);
+  const labels = vi.spyOn(client.issues, 'addLabels').mockRejectedValue(new Error('no permission'));
+  const review = 'Erasure changed another user\u2019s records.';
+  expect(await publishFix(client, { ...input, checkId: 'PV-02', review })).toBe('https://github.com/test/repo/pull/3');
+  expect(pulls).toHaveBeenCalledWith(expect.objectContaining({
+    draft: true, body: expect.stringContaining('**Needs human review:**'),
+  }));
+  expect(pulls).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining(review) }));
+  expect(pulls).toHaveBeenCalledWith(expect.objectContaining({ body: expect.not.stringContaining('Verification passed') }));
+  expect(checks).toHaveBeenCalledWith(expect.objectContaining({
+    conclusion: 'neutral', output: expect.objectContaining({ title: 'Needs human review' }),
+  }));
+  expect(labels).toHaveBeenCalledWith({ owner: 'test', repo: 'repo', issue_number: 3, labels: ['needs human review'] });
+});
+
+it('requires a passed behaviour record before an erasure, export or consent fix is verified', () => {
+  expect(fixReviewReason('PV-01', null)).toBeNull();
+  expect(fixReviewReason('PV-02', null)).toBe(behaviourNotRun);
+  expect(fixReviewReason('PV-03', { passed: false, reason: 'Export leaked.' })).toBe('Export leaked.');
+  expect(fixReviewReason('PV-04', { passed: true, reason: 'Passed.' })).toBeNull();
 });
